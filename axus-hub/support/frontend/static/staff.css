@@ -136,8 +136,9 @@ button.nav-item { width: 100%; background: none; border: none; font-family: inhe
 .mini-avatar.none { background: var(--surface-2); color: var(--muted); border: 1px dashed var(--border); }
 
 /* ---------- Detail ---------- */
-/* Freeze the ticket header section (ref, status/priority, title, controls)
-   at the top of the viewport while scrolling through the ticket below.
+/* Freeze ONLY the ticket header (back, ref, status/priority, actions, title)
+   at the top of the viewport while scrolling. The Business/Status/.../Origin
+   controls are a separate card below and scroll away (laptop reading room).
    Pins just under the sticky topbar, matching the sidebar's offset. */
 .detail-top { padding: 22px 24px; position: sticky; top: var(--top-h, 117px); z-index: 3; }
 .detail-top-head { display: flex; align-items: center; gap: 10px; }
@@ -156,7 +157,7 @@ button.nav-item { width: 100%; background: none; border: none; font-family: inhe
 .detail-top-head .badge,
 .detail-top-head .prio-badge { font-size: 17px; padding: 6px 15px; }
 .dt-title { font-size: 22px; font-weight: 700; line-height: 1.25; margin: 12px 0 0; letter-spacing: -.2px; }
-.control-row { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border); }
+.control-row { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 20px; padding: 18px 24px; }
 .ctl { display: flex; flex-direction: column; gap: 5px; font-size: 10.5px; font-weight: 700;
   letter-spacing: .5px; text-transform: uppercase; color: var(--muted); margin-bottom: 0; }
 .ctl select { width: 170px; }
@@ -337,10 +338,11 @@ html[data-theme="dark"] .msg.internal .msg-bubble { background: rgba(64,130,255,
 .user-actions { display: flex; gap: 8px; }
 .btn-danger:hover { color: #e5484d; border-color: rgba(229,72,77,.5); }
 
-/* Drag-resizable columns (Business + Users): a delimiter on each header's right edge */
+/* Drag-resizable columns (Business, Users, ticket queue, Archive): a delimiter on each header's right edge */
 .col-resize { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 2; }
 .col-resize:hover { background: var(--orange); opacity: .45; }
-#customer-table th, #customer-table td, #user-table th, #user-table td {
+#customer-table th, #customer-table td, #user-table th, #user-table td,
+#archive-table th, #archive-table td {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
@@ -383,8 +385,8 @@ html[data-theme="dark"] #ticket-table thead th { background: #222b40; }
    own (resizable, auto) layout. */
 #ticket-table { table-layout: fixed; width: 100%; }
 #ticket-table th, #ticket-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#ticket-table .col-ref      { width: 7%; }
-#ticket-table .col-subject  { width: 19%; max-width: none; }
+#ticket-table .col-ref      { width: 10%; }
+#ticket-table .col-subject  { width: 16%; max-width: none; }
 #ticket-table .col-company  { width: 13%; max-width: none; }
 #ticket-table .col-board    { width: 8%; }
 #ticket-table .col-priority { width: 8%; }

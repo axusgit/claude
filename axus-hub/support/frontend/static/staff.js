@@ -387,8 +387,8 @@ const Staff = (() => {
   const VIEWS = ["dashboard-view", "queue-view", "archive-view", "detail-view", "customers-view", "customer-detail-view", "users-view", "glossary-view", "reports-view"];
   const hideViews = () => VIEWS.forEach(id => $(id).classList.add("hidden"));
   const showDashboard = () => { hideViews(); $("dashboard-view").classList.remove("hidden"); renderDashboard(); };
-  const showQueue = () => { hideViews(); $("queue-view").classList.remove("hidden"); requestAnimationFrame(() => fitScroller("#queue-view")); };
-  const showArchive = () => { hideViews(); $("archive-view").classList.remove("hidden"); requestAnimationFrame(() => fitScroller("#archive-view")); };
+  const showQueue = () => { hideViews(); $("queue-view").classList.remove("hidden"); requestAnimationFrame(() => { fitScroller("#queue-view"); makeResizable("#ticket-table", "axus-tkt-widths"); }); };
+  const showArchive = () => { hideViews(); $("archive-view").classList.remove("hidden"); requestAnimationFrame(() => { fitScroller("#archive-view"); makeResizable("#archive-table", "axus-arch-widths"); }); };
   const showDetail = () => { hideViews(); $("detail-view").classList.remove("hidden"); };
   const showCustomers = () => { hideViews(); $("customers-view").classList.remove("hidden"); requestAnimationFrame(() => { fitScroller("#customers-view"); makeResizable("#customer-table", "axus-biz-widths"); }); };
   const showCustomerDetail = () => { hideViews(); $("customer-detail-view").classList.remove("hidden"); };

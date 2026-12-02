@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css?v=76" />
-  <link rel="stylesheet" href="/static/staff.css?v=113" />
+  <link rel="stylesheet" href="/static/staff.css?v=115" />
 </head>
 <body>
   <!-- ===================== LOGIN ===================== -->
@@ -243,7 +243,10 @@
               </div>
             </div>
             <h2 id="d-title" class="dt-title"></h2>
-            <div class="control-row">
+          </div>
+          <!-- Controls live in their own (non-frozen) card so only the header
+               above stays pinned while scrolling; more reading room on laptops. -->
+          <div class="control-row card">
               <label class="ctl">Business
                 <select id="d-business"></select>
               </label>
@@ -281,7 +284,6 @@
                   <option value="monitoring">Monitoring / Alert</option>
                 </select>
               </label>
-            </div>
           </div>
 
           <div class="detail-grid">
@@ -710,6 +712,6 @@
   <div id="toast" class="toast hidden"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <script src="/static/confirm.js?v=1"></script>
-  <script src="/static/staff.js?v=134"></script>
+  <script src="/static/staff.js?v=135"></script>
 </body>
 </html>
