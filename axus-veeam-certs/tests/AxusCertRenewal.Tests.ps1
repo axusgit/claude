@@ -391,7 +391,9 @@ Describe 'Set-CRVspcServerCertificate (Server cert via API, agent check, rollbac
     BeforeEach {
         Mock -ModuleName AxusCertRenewal Write-CRLog { }
         Mock -ModuleName AxusCertRenewal Start-Sleep { }
-        Mock -ModuleName AxusCertRenewal Restart-CRVspcPortalService { $script:restarts++ }
+        Mock -ModuleName AxusCertRenewal Restart-CRVspcPortalService { $script:restarts++; $script:order.Add('svc') }
+        Mock -ModuleName AxusCertRenewal Restart-CRVspcWebUiAppPool { $script:recycles++; $script:order.Add('pool') }
+        $script:recycles = 0; $script:order = New-Object System.Collections.Generic.List[string]
         Mock -ModuleName AxusCertRenewal Set-CRVspcKnownServerThumbprint { $script:recorded = $Thumbprint }
         $script:restarts = 0
         $script:sectigo = New-FakeCert -Tp 'SECTIGO' -Issuer 'CN=Sectigo Public Server Authentication CA DV R36, O=Sectigo Limited, C=GB' -DaysLeft 28 -San 'vspc.axusbackups.com'
@@ -420,6 +422,8 @@ Describe 'Set-CRVspcServerCertificate (Server cert via API, agent check, rollbac
         Set-CRVspcServerCertificate -Thumbprint 'le2' -Domain 'vspc.axusbackups.com' -AllowSwitchFromNonLE -Confirm:$false | Should -BeTrue
         $script:serverTp | Should -Be 'LE2'
         $script:restarts | Should -Be 1
+        $script:recycles | Should -Be 1
+        ($script:order -join ',') | Should -Be 'svc,pool'   # Veeam: PUT, then recycle Web UI pool last
         $script:healthCalls | Should -BeGreaterThan 1
     }
     It 'rolls back when agents do not reconnect' {
@@ -427,6 +431,7 @@ Describe 'Set-CRVspcServerCertificate (Server cert via API, agent check, rollbac
         { Set-CRVspcServerCertificate -Thumbprint 'LE2' -Domain 'vspc.axusbackups.com' -AllowSwitchFromNonLE -AgentTimeoutMin 0 -Confirm:$false } | Should -Throw '*did not reconnect*rolled back to SECTIGO (verified)*'
         ($script:puts -join ',') | Should -Be 'LE2,SECTIGO'
         $script:restarts | Should -Be 2
+        $script:recycles | Should -Be 2
     }
     It 'treats one more Rejected agent as failure even if Online is fine' {
         $script:healthAfter = [pscustomobject]@{ Total = 41; Online = 40; Rejected = 1; Text = 'Online=40 Rejected=1' }
@@ -452,7 +457,7 @@ Describe 'Set-CRVspcServerCertificate (Server cert via API, agent check, rollbac
     }
     It 'honours -WhatIf' {
         Set-CRVspcServerCertificate -Thumbprint 'LE2' -Domain 'vspc.axusbackups.com' -AllowSwitchFromNonLE -WhatIf | Should -BeFalse
-        $script:puts.Count | Should -Be 0; $script:restarts | Should -Be 0
+        $script:puts.Count | Should -Be 0; $script:restarts | Should -Be 0; $script:recycles | Should -Be 0
     }
 }
 

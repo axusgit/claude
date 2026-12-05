@@ -675,6 +675,29 @@ function Restart-CRVspcPortalService {
     Restart-Service -Name 'VeeamManagementPortalSvc' -Force -ErrorAction Stop
 }
 
+function Restart-CRVspcWebUiAppPool {
+    <#
+      Recycles the VSPC Web UI IIS application pool. Veeam case #08312917 (2026-12-03): after a
+      Server-cert PUT the Web UI keeps validating API keys/tokens against the OLD cert for ~55 min
+      (known bug, fix in a future release). Recycling the pool clears that cache.
+      Pool: config WebUiAppPoolName, else the pool of the Web UI site, else Veeam's default name.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Internal helper; only called inside the ShouldProcess-gated Set-CRVspcServerCertificate.')]
+    param([string]$Name, [int]$Port = 1280)
+    Import-Module WebAdministration -ErrorAction Stop
+    if (-not $Name) {
+        try { $Name = (Get-Website -Name (Get-CRVspcWebUiSiteName -Port $Port)).applicationPool } catch { $Name = $null }
+        if (-not $Name) { $Name = 'Veeam Availability Console Web UI' }
+    }
+    Write-CRLog "Recycling IIS app pool '$Name' (clears the Web UI cache of the Server cert)"
+    Restart-WebAppPool -Name $Name -ErrorAction Stop
+    for ($i = 0; $i -lt 15; $i++) {
+        if ((Get-WebAppPoolState -Name $Name).Value -eq 'Started') { return }
+        Start-Sleep -Seconds 2
+    }
+    throw "IIS app pool '$Name' did not reach Started state."
+}
+
 function Wait-CRVspcAgentRecovery {
     <#
       After a Server-cert change: wait until Online agents are back to at least the baseline minus a
@@ -699,7 +722,8 @@ function Wait-CRVspcAgentRecovery {
 function Set-CRVspcServerCertificate {
     <#
       Installs a certificate (already in LocalMachine\My) as the VSPC Server certificate through the
-      REST API, restarts the Veeam Management Portal service, verifies the API reports it, waits for
+      REST API, restarts the Veeam Management Portal service, recycles the Web UI app pool (Veeam
+      workaround, case #08312917), verifies the API reports it, waits for
       management agents to reconnect, and ROLLS BACK to the previous certificate if they do not.
       Same safety rules as the Web UI / VCC binds (first switch away from non-LE needs
       -AllowSwitchFromNonLE; afterwards only a later-expiring LE cert).
@@ -709,7 +733,8 @@ function Set-CRVspcServerCertificate {
         [Parameter(Mandatory)][string]$Thumbprint,
         [Parameter(Mandatory)][string]$Domain,
         [switch]$AllowSwitchFromNonLE,
-        [int]$AgentTimeoutMin = 20
+        [int]$AgentTimeoutMin = 20,
+        [string]$WebUiAppPool
     )
     $Thumbprint = $Thumbprint.ToUpper()
     $target = Get-CRStoreCertificate -Thumbprint $Thumbprint
@@ -737,6 +762,7 @@ function Set-CRVspcServerCertificate {
         $changed = $true
         Set-CRVspcKnownServerThumbprint -Thumbprint $Thumbprint
         Restart-CRVspcPortalService
+        Restart-CRVspcWebUiAppPool -Name $WebUiAppPool   # Veeam workaround; without it the API key 401s for ~55 min
         $now = Get-CRVspcServerCertThumbprint -Retries 10
         if ($now -ne $Thumbprint) { $failure = "API reports $now after install" }
         elseif (-not (Wait-CRVspcAgentRecovery -Baseline $baseline -TimeoutMin $AgentTimeoutMin)) { $failure = "management agents did not reconnect within $AgentTimeoutMin min" }
@@ -753,6 +779,7 @@ function Set-CRVspcServerCertificate {
     try {
         Invoke-CRVspcApi -Method PUT -Path '/configuration/certificates/console' -Body @{ thumbprint = $oldTp } -Retries 5 | Out-Null
         Restart-CRVspcPortalService
+        Restart-CRVspcWebUiAppPool -Name $WebUiAppPool
         if ((Get-CRVspcServerCertThumbprint -Retries 10) -eq $oldTp) { $rb = "rolled back to $oldTp (verified)" }
     } catch { $rb = "rollback failed: $($_.Exception.Message)" }
     Write-CRLog "Rollback result: $rb" -Level ERROR

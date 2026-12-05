@@ -64,3 +64,10 @@ Internal notes (do not send):
   stands: Server.log 14:34:39.9120 "All previous JW tokens were invalidated due certificate change" + 401s at 14:35
   and 14:37:57 (new session). Drafted a reply with our exact repro steps; user chose NOT to send it and to wait for the internal review.
   If Veeam says it works as documented, send those steps (see chat 2026-11-15) before accepting.
+- 2026-12-03: JP (Sr Engineer, Advanced Tech Support VBR) answered: confirmed BUG, fix slated for next release, no ETA.
+  Workaround: after PUT /api/v3/configuration/certificates/console, recycle IIS app pool "Veeam Availability Console
+  Web UI" (check Get-IISAppPool); order = Server cert PUT first, IIS binding + Restart-WebAppPool last; or wait 55 min.
+  Our 401s at 14:35 and 14:37:57 on 11/14 were inside that 55 min window. Script updated locally (not deployed):
+  Set-CRVspcServerCertificate now recycles the Web UI pool after the portal restart (and after rollback); pool name =
+  config WebUiAppPoolName, else the :1280 site's pool, else Veeam's default. Pester 67/67. Still needed before
+  unattended renewal works: deploy to axususeast2srv1, create a new API key (tools/Set-VspcApiKey.ps1).

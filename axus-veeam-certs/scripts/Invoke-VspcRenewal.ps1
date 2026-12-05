@@ -55,6 +55,7 @@ try {
     $port = [int](Get-CRConfigValue $cfg 'WebUiPort' 1280)
     $window = Get-CRConfigValue $cfg 'BindWindow' '01:00-05:00'
     $site = Get-CRConfigValue $cfg 'WebUiSiteName' $null
+    $appPool = Get-CRConfigValue $cfg 'WebUiAppPoolName' $null
     Write-CRLog "Start VSPC $Environment domain=$domain newOrder=$NewOrder autoBind=$AutoBind bindTp=$BindThumbprint" -Summary
 
     if (($BindThumbprint -or $BindServerThumbprint) -and $Environment -ne 'Production') { throw 'Binding is only possible with -Environment Production.' }
@@ -66,7 +67,7 @@ try {
 
     if ($BindServerThumbprint) {
         $status.Action = 'ManualServerBind'
-        $status.ServerBound = Set-CRVspcServerCertificate -Thumbprint $BindServerThumbprint -Domain $domain -AllowSwitchFromNonLE:$AllowSwitchFromNonLE -Confirm:$false
+        $status.ServerBound = Set-CRVspcServerCertificate -Thumbprint $BindServerThumbprint -Domain $domain -AllowSwitchFromNonLE:$AllowSwitchFromNonLE -WebUiAppPool $appPool -Confirm:$false
         if ($status.ServerBound) {
             Send-CRNotification -Config $cfg -Severity Information -Subject "VSPC Server certificate installed ($domain)" -Body (
                 "Cert $($BindServerThumbprint.ToUpper()) is now the VSPC Server certificate (management agents); agents reconnected.`r`nLog: $log") | Out-Null
@@ -160,7 +161,7 @@ try {
                 $srvPending = ($newTp -ne $srvTp) -and (-not $srv -or $newCert.NotAfter -gt $srv.NotAfter -or -not $srvIsLE)
                 if ($srvPending -and $apiOk -and $AutoBind -and $srvIsLE) {
                     if (Test-CRInWindow -Window $window) {
-                        $status.ServerBound = Set-CRVspcServerCertificate -Thumbprint $newTp -Domain $domain -Confirm:$false
+                        $status.ServerBound = Set-CRVspcServerCertificate -Thumbprint $newTp -Domain $domain -WebUiAppPool $appPool -Confirm:$false
                     } else {
                         Write-CRLog "Server cert: new cert $newTp ready; outside bind window $window, deferred." -Level WARN
                         $status.ServerDeferred = $true
@@ -179,6 +180,7 @@ try {
                                 '  1. VSPC console > Configuration > Certificates > Install > Server.'
                                 "  2. Select the certificate from the store: 'LetsEncrypt $domain' with the latest expiry date. Finish."
                                 '  3. Restart the "Veeam Management Portal" service on the VSPC server (or have it done via run-command).'
+                                '  3b. Recycle the IIS app pool "Veeam Availability Console Web UI" (Veeam workaround; otherwise API keys fail for ~55 min).'
                                 '  4. Log in again; check management agents are Healthy.'
                                 ''
                                 "Log: $log"
