@@ -103,7 +103,7 @@ function InvoiceCell({
   );
 }
 
-const DOC_TYPES = ["SOW", "MSA", "SOW & MSA", "BAA", "SLA", "Certificate of Completion", "Quote"];
+const DOC_TYPES = ["SOW", "MSA", "SOW & MSA", "BAA", "SLA", "Certificate of Completion", "Completion Form", "Quote"];
 // Types that open a pre-filled template on creation (deferred until Save). BAA is a
 // stored file; SLA and Certificate of Completion are generated on the fly. Quotes are separate.
 const TEMPLATE_TYPES = ["BAA", "SLA", "Certificate of Completion"];

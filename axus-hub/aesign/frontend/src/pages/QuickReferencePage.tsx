@@ -21,7 +21,7 @@ type Flow = {
 const FLOWS: Flow[] = [
   {
     icon: Upload,
-    name: "SOW · MSA · SOW & MSA",
+    name: "SOW · MSA · SOW & MSA · Completion Form",
     tag: "Upload-based",
     steps: [
       "New document → pick the Type and Company → Create & open (no title asked).",
