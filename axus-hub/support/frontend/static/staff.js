@@ -1484,7 +1484,8 @@ const Staff = (() => {
     const entries = await api(`/api/tickets/${id}/time`);
     const el = $("time-list");
     el.innerHTML = entries.length
-      ? entries.map(e => `<div class="time-item"><span><span class="time-hours">${e.hours}h</span> ${esc(e.notes || "")}</span><span class="cell-muted">${esc(userMap[e.user_id] || "")}</span></div>`).join("")
+      ? entries.slice().sort((a, b) => String(a.logged_at || "").localeCompare(String(b.logged_at || "")))
+          .map(e => `<div class="time-item"><span><span class="time-hours">${e.hours}h</span> ${esc(e.notes || "")}</span><span class="time-meta"><span class="cell-muted">${esc(userMap[e.user_id] || "")}</span><span class="time-date">${esc(fmtDate(e.logged_at))}</span></span></div>`).join("")
       : `<div class="muted">No time logged.</div>`;
     // total hours worked on this ticket (staff-only)
     const total = Math.round(entries.reduce((s, e) => s + (e.hours || 0), 0) * 100) / 100;
