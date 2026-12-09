@@ -15,12 +15,22 @@ Current state of every cert: [INVENTORY.md](INVENTORY.md).
 deleted or modified; no bind or Veeam service/IIS restart without an agreed time window; no stored
 secrets (managed identity only); verify by outcome, not by TLS probes against the VCC gateway.
 
+**Notification recipients (since 2026-12-08):** NotifyTo = acarr@ + noc@ on BOTH servers (sender stays service@).
+If you re-run the setup payload (Initialize), pass `NotifyTo = @('acarr@axustechnologies.com','noc@axustechnologies.com')`
+or it will overwrite config.json with whatever you pass.
+
 **Open items**
-- [ ] Check the Sectigo certificates (VSPC `498F73A3...` expiring 2026-12-12, VCC `FFDC859C...` expiring
+- [x] Check the Sectigo certificates (VSPC `498F73A3...` expiring 2026-12-12, VCC `FFDC859C...` expiring
       2027-02-18) do **not** have auto-renew enabled in the Sectigo / reseller account, so they are not
       renewed and billed. Let them expire; do not delete them from the servers (they stay as rollback until expiry).
-- [ ] Veeam case #08312917: API sign-in that survives a Server-cert change (unattended Server-cert renewal).
-- [ ] Mid-January 2027: install the renewed VSPC Server cert when the e-mail arrives (before 2027-02-12 07:32 ET).
+      2026-12-08 email check: bought direct at store.sectigo.com (login info@, client SEC-200044679). VSPC = 3-yr
+      subscription paid 2025-11-10 ($307), auto-renews every 36 months (portal next billing 2028-10-10), order 2653032311; the 12/12 date
+      is only the cert lifetime (Sectigo 'reissue' notices, no charge). VCC = 1-yr subscription paid 2026-07-18 ($120),
+      auto-renews every 12 months (portal next billing 2027-07-18, order 3208757427). Portal 12/8 confirms both active with billing dates. No cancellation e-mails found => assume auto-renew ON for both; cancel
+      in the store account. No charge is due this week.
+      DONE 2026-12-08: Automation Hub shows Auto-renewal OFF for both (0 of 2 products). Ignore Sectigo 'reissue' mails.
+- [x] Veeam case #08312917: confirmed bug + app-pool recycle workaround; deployed and new API key stored 2026-12-08.
+- [ ] Mid-January 2027: renewal should install the VSPC Server cert unattended; check the log + agents afterwards (manual fallback before 2027-02-12 07:32 ET).
 
 ---
 

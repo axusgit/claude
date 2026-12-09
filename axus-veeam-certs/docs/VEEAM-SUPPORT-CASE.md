@@ -71,3 +71,6 @@ Internal notes (do not send):
   Set-CRVspcServerCertificate now recycles the Web UI pool after the portal restart (and after rollback); pool name =
   config WebUiAppPoolName, else the :1280 site's pool, else Veeam's default. Pester 67/67. Still needed before
   unattended renewal works: deploy to axususeast2srv1, create a new API key (tools/Set-VspcApiKey.ps1).
+- 2026-12-08: Updated module (with Web UI pool recycle) deployed to axususeast2srv1; pool name confirmed. Old 11/14 key
+  removed in the console; new Simple Key "Axus cert renewal" stored via tools/Set-VspcApiKey.ps1: API key OK,
+  Server cert 8124E914, agents 40/40 Online. Unattended Server-cert renewal is now enabled (first real run ~2027-01-12).
