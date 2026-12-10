@@ -1,24 +1,24 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Archive, Check, Circle, Copy, Download, FilePen, FileSignature, HardDrive, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { Archive, CalendarDays, Check, Circle, Copy, Download, FilePen, FileSignature, HardDrive, Hash, Pencil, Plus, Search, Send, Trash2, X } from "lucide-react";
 import { api, companiesApi, contactsApi, type Company, type Contact, type Envelope } from "@/lib/api";
 import { Button, Card, Input, SortHeader, ResizableTable, StatusBadge } from "@/components/ui";
 import { confirmDialog } from "@/lib/confirm";
 import { dirCmp, useSort } from "@/lib/sort";
 
-// Company / Status filters are remembered in this browser until set back to
+// Company / Status / Date-range filters are remembered in this browser until set back to
 // "All" (best-effort: storage may be unavailable, e.g. private windows).
 const FILTER_KEY = "aesign.documents.filters";
-function loadFilters(): { company?: string; status?: string } {
+function loadFilters(): { company?: string; status?: string; range?: string } {
   try {
     return JSON.parse(localStorage.getItem(FILTER_KEY) ?? "{}") ?? {};
   } catch {
     return {};
   }
 }
-function saveFilters(f: { company: string; status: string }) {
+function saveFilters(f: { company: string; status: string; range: string }) {
   try {
-    if (f.company === "all" && f.status === "all") localStorage.removeItem(FILTER_KEY);
+    if (f.company === "all" && f.status === "all" && f.range === "all") localStorage.removeItem(FILTER_KEY);
     else localStorage.setItem(FILTER_KEY, JSON.stringify(f));
   } catch {
     /* ignore */
@@ -55,6 +55,74 @@ function ExpirationCell({ e }: { e: Envelope }) {
 }
 
 // Invoice # — editable inline, but only once the document is Completed.
+// "Created" date-range filter. Preset N = the last N days counted back from now;
+// "custom" uses the From/To date pickers (whole local days, inclusive).
+const DATE_PRESETS = [
+  { value: "1", label: "Last 1 day" },
+  { value: "7", label: "Last 7 days" },
+  { value: "30", label: "Last 30 days" },
+  { value: "60", label: "Last 60 days" },
+  { value: "90", label: "Last 90 days" },
+];
+function inDateRange(iso: string, range: string, from: string, to: string): boolean {
+  if (range === "all") return true;
+  const t = Date.parse(iso);
+  if (!t) return false;
+  if (range === "custom") {
+    if (from && t < new Date(`${from}T00:00:00`).getTime()) return false;
+    if (to && t > new Date(`${to}T23:59:59.999`).getTime()) return false;
+    return true;
+  }
+  const days = Number(range);
+  return t >= Date.now() - days * 86_400_000;
+}
+
+const FIELD =
+  "h-10 rounded-lg border bg-surface text-sm outline-none transition-colors focus:border-brand";
+const fieldTone = (active: boolean) => (active ? "border-brand text-brand" : "border-line");
+
+/** Text input with a leading icon and an inline clear button. */
+function IconInput({
+  icon: Icon,
+  value,
+  onChange,
+  placeholder,
+  className,
+  label,
+}: {
+  icon: typeof Search;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  className?: string;
+  label: string;
+}) {
+  return (
+    <div className={"relative " + (className ?? "")}>
+      <Icon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+      <input
+        type="text"
+        aria-label={label}
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && onChange("")}
+        className={`${FIELD} ${fieldTone(!!value.trim())} w-full pl-9 pr-8 placeholder:text-muted`}
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          aria-label={`Clear ${label}`}
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted hover:text-ink"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 function InvoiceCell({
   e,
   onSaved,
@@ -211,7 +279,31 @@ export function EnvelopeList() {
   const [filterType, setFilterType] = useState("all");
   const [filterStatus, setFilterStatus] = useState(() => loadFilters().status ?? "all");
   const [filterCompany, setFilterCompany] = useState(() => loadFilters().company ?? "all");
-  useEffect(() => saveFilters({ company: filterCompany, status: filterStatus }), [filterCompany, filterStatus]);
+  const [filterRange, setFilterRange] = useState(() => loadFilters().range ?? "all");
+  const [rangeFrom, setRangeFrom] = useState("");
+  const [rangeTo, setRangeTo] = useState("");
+  const [invoiceQ, setInvoiceQ] = useState("");
+  useEffect(
+    () => saveFilters({ company: filterCompany, status: filterStatus, range: filterRange === "custom" ? "all" : filterRange }),
+    [filterCompany, filterStatus, filterRange],
+  );
+  const anyFilter =
+    !!search.trim() ||
+    !!invoiceQ.trim() ||
+    filterType !== "all" ||
+    filterCompany !== "all" ||
+    filterStatus !== "all" ||
+    filterRange !== "all";
+  function clearFilters() {
+    setSearch("");
+    setInvoiceQ("");
+    setFilterType("all");
+    setFilterCompany("all");
+    setFilterStatus("all");
+    setFilterRange("all");
+    setRangeFrom("");
+    setRangeTo("");
+  }
   const companyOptions = Array.from(
     new Set(envelopes.map((e) => (e.company ?? "").trim()).filter(Boolean)),
   ).sort((a, b) => a.localeCompare(b));
@@ -222,9 +314,15 @@ export function EnvelopeList() {
     if (filterType !== "all" && (e.doc_type ?? "") !== filterType) return false;
     if (filterStatus !== "all" && e.status !== filterStatus) return false;
     if (filterCompany !== "all" && (e.company ?? "").trim() !== filterCompany) return false;
+    if (!inDateRange(e.created_at, filterRange, rangeFrom, rangeTo)) return false;
     if (search.trim()) {
       const q = search.trim().toLowerCase();
-      if (!`${e.title} ${e.company ?? ""} ${e.invoice_number ?? ""}`.toLowerCase().includes(q)) return false;
+      if (!`${e.title} ${e.company ?? ""}`.toLowerCase().includes(q)) return false;
+    }
+    if (invoiceQ.trim()) {
+      // Ignore a leading "#" and spaces so "#128 185" finds "128185".
+      const norm = (v: string) => v.toLowerCase().replace(/[#\s]/g, "");
+      if (!norm(e.invoice_number ?? "").includes(norm(invoiceQ))) return false;
     }
     return true;
   });
@@ -613,75 +711,131 @@ export function EnvelopeList() {
       )}
 
       {!loading && !error && envelopes.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="search"
-            placeholder="Search title, company or invoice #…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-64 max-w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-brand"
-          />
-          <select
-            value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
-            className="rounded-lg border border-line bg-surface px-2 py-2 text-sm outline-none focus:border-brand"
-          >
-            <option value="all">All types</option>
-            {DOC_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-          <select
-            value={filterCompany}
-            onChange={(e) => setFilterCompany(e.target.value)}
-            title="Company filter (remembered until set back to All companies)"
-            className={
-              "max-w-[16rem] rounded-lg border bg-surface px-2 py-2 text-sm outline-none focus:border-brand " +
-              (filterCompany !== "all" ? "border-brand text-brand" : "border-line")
-            }
-          >
-            <option value="all">All companies</option>
-            {/* Keep a remembered company selectable even if it has no docs right now. */}
-            {[...new Set([...companyOptions, ...(filterCompany !== "all" ? [filterCompany] : [])])]
-              .sort((a, b) => a.localeCompare(b))
-              .map((c) => (
-                <option key={c} value={c}>
-                  {c}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <IconInput
+              icon={Search}
+              label="search"
+              placeholder="Search title or company"
+              value={search}
+              onChange={setSearch}
+              className="w-72 max-w-full"
+            />
+            <IconInput
+              icon={Hash}
+              label="invoice number"
+              placeholder="Invoice #"
+              value={invoiceQ}
+              onChange={setInvoiceQ}
+              className="w-40"
+            />
+            <div className="relative">
+              <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+              <select
+                aria-label="Created date range"
+                title="Filter by the date the document was created"
+                value={filterRange}
+                onChange={(e) => setFilterRange(e.target.value)}
+                className={`${FIELD} ${fieldTone(filterRange !== "all")} pl-9 pr-2`}
+              >
+                <option value="all">Any date</option>
+                {DATE_PRESETS.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
+                <option value="custom">Custom range…</option>
+              </select>
+            </div>
+            {filterRange === "custom" && (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="date"
+                  aria-label="From date"
+                  value={rangeFrom}
+                  max={rangeTo || undefined}
+                  onChange={(e) => setRangeFrom(e.target.value)}
+                  className={`${FIELD} ${fieldTone(!!rangeFrom)} px-2`}
+                />
+                <span className="text-xs text-muted">to</span>
+                <input
+                  type="date"
+                  aria-label="To date"
+                  value={rangeTo}
+                  min={rangeFrom || undefined}
+                  onChange={(e) => setRangeTo(e.target.value)}
+                  className={`${FIELD} ${fieldTone(!!rangeTo)} px-2`}
+                />
+              </div>
+            )}
+            <select
+              aria-label="Type"
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value)}
+              className={`${FIELD} ${fieldTone(filterType !== "all")} px-2`}
+            >
+              <option value="all">All types</option>
+              {DOC_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
                 </option>
               ))}
-          </select>
-          <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            title="Status filter (remembered until set back to All statuses)"
-            className={
-              "rounded-lg border bg-surface px-2 py-2 text-sm outline-none focus:border-brand " +
-              (filterStatus !== "all" ? "border-brand text-brand" : "border-line")
-            }
-          >
-            <option value="all">All statuses</option>
-            <option value="draft">Draft</option>
-            <option value="sent">Sent</option>
-            <option value="partially_completed">Partially Completed</option>
-            <option value="completed">Completed</option>
-            <option value="declined">Declined</option>
-            <option value="expired">Expired</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
-          {(filterCompany !== "all" || filterStatus !== "all") && (
-            <button
-              type="button"
-              onClick={() => {
-                setFilterCompany("all");
-                setFilterStatus("all");
-              }}
-              className="text-xs text-muted underline-offset-2 hover:text-brand hover:underline"
+            </select>
+            <select
+              aria-label="Company"
+              value={filterCompany}
+              onChange={(e) => setFilterCompany(e.target.value)}
+              title="Company filter (remembered until set back to All companies)"
+              className={`${FIELD} ${fieldTone(filterCompany !== "all")} max-w-[16rem] px-2`}
             >
-              Clear filters
-            </button>
-          )}
+              <option value="all">All companies</option>
+              {/* Keep a remembered company selectable even if it has no docs right now. */}
+              {[...new Set([...companyOptions, ...(filterCompany !== "all" ? [filterCompany] : [])])]
+                .sort((a, b) => a.localeCompare(b))
+                .map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+            </select>
+            <select
+              aria-label="Status"
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              title="Status filter (remembered until set back to All statuses)"
+              className={`${FIELD} ${fieldTone(filterStatus !== "all")} px-2`}
+            >
+              <option value="all">All statuses</option>
+              <option value="draft">Draft</option>
+              <option value="sent">Sent</option>
+              <option value="partially_completed">Partially Completed</option>
+              <option value="completed">Completed</option>
+              <option value="declined">Declined</option>
+              <option value="expired">Expired</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+          <div className="flex h-5 items-center gap-3 text-xs text-muted">
+            <span>
+              {anyFilter ? (
+                <>
+                  Showing <span className="font-medium text-ink">{filtered.length}</span> of {envelopes.length} documents
+                </>
+              ) : (
+                <>{envelopes.length} documents</>
+              )}
+            </span>
+            {anyFilter && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-canvas hover:text-brand"
+              >
+                <X className="h-3 w-3" />
+                Clear all filters
+              </button>
+            )}
+          </div>
         </div>
       )}
 
