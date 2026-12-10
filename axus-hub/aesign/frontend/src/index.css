@@ -237,3 +237,17 @@ textarea:focus {
   .view-in { animation: none !important; }
   .btn-primary-grad:hover:not(:disabled) { transform: none; }
 }
+
+/* ---------- Sticky table headers (ResizableTable) ----------
+   Column headers stay pinned to the top of the window while the page scrolls.
+   Solid surface background so rows don't show through; hairline drawn as a
+   shadow because the <tr> border doesn't travel with sticky cells. */
+.sticky-head > thead th {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  background: var(--color-surface);
+  box-shadow: inset 0 -1px 0 var(--hair), 0 4px 8px -6px rgba(0, 0, 0, 0.35);
+}
+.sticky-head > thead th:first-child { border-top-left-radius: var(--radius-card); }
+.sticky-head > thead th:last-child { border-top-right-radius: var(--radius-card); }

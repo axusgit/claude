@@ -211,7 +211,7 @@ export function ResizableTable({
 
   return (
     <ResizeContext.Provider value={ctx}>
-      <table ref={tableRef} className={className} style={style}>
+      <table ref={tableRef} className={cn("sticky-head", className)} style={style}>
         {widths && (
           <colgroup>
             {widths.map((w, i) => (

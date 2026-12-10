@@ -851,7 +851,7 @@ export function EnvelopeList() {
             <p className="text-sm text-muted">Create your first document to get started.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="max-lg:overflow-x-auto">
           <ResizableTable storageKey="documents" className="w-full text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
