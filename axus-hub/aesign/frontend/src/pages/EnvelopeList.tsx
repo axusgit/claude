@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Archive, CalendarDays, Check, Circle, Copy, Download, FilePen, FileSignature, HardDrive, Hash, Pencil, Plus, Search, Send, Trash2, X } from "lucide-react";
 import { api, companiesApi, contactsApi, type Company, type Contact, type Envelope } from "@/lib/api";
-import { Button, Card, Input, SortHeader, ResizableTable, StatusBadge } from "@/components/ui";
+import { Button, Card, Input, SortHeader, ResizableTable, ScrollPane, StatusBadge } from "@/components/ui";
 import { confirmDialog } from "@/lib/confirm";
 import { dirCmp, useSort } from "@/lib/sort";
 
@@ -851,7 +851,7 @@ export function EnvelopeList() {
             <p className="text-sm text-muted">Create your first document to get started.</p>
           </div>
         ) : (
-          <div className="max-lg:overflow-x-auto">
+          <ScrollPane>
           <ResizableTable storageKey="documents" className="w-full text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
@@ -1028,7 +1028,7 @@ export function EnvelopeList() {
               ))}
             </tbody>
           </ResizableTable>
-          </div>
+          </ScrollPane>
         )}
       </Card>
 

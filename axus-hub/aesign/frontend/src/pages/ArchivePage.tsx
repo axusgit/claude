@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Archive, ArchiveRestore, Copy, Download, Search, Trash2 } from "lucide-react";
 import { api, type Envelope } from "@/lib/api";
-import { Card, Input, SortHeader, ResizableTable, StatusBadge } from "@/components/ui";
+import { Card, Input, SortHeader, ResizableTable, ScrollPane, StatusBadge } from "@/components/ui";
 import { confirmDialog } from "@/lib/confirm";
 import { dirCmp, useSort } from "@/lib/sort";
 
@@ -141,6 +141,7 @@ export function ArchivePage() {
         ) : filtered.length === 0 ? (
           <div className="p-12 text-center text-sm text-muted">No documents match your search.</div>
         ) : (
+          <ScrollPane>
           <ResizableTable storageKey="archive" className="w-full text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
@@ -212,6 +213,7 @@ export function ArchivePage() {
               ))}
             </tbody>
           </ResizableTable>
+          </ScrollPane>
         )}
       </Card>
     </div>

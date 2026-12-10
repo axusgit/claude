@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Archive, Download, RotateCcw, Search, Trash2 } from "lucide-react";
 import { api, type Envelope } from "@/lib/api";
-import { Button, Card, Input, SortHeader, ResizableTable, StatusBadge } from "@/components/ui";
+import { Button, Card, Input, SortHeader, ResizableTable, ScrollPane, StatusBadge } from "@/components/ui";
 import { confirmDialog } from "@/lib/confirm";
 import { dirCmp, useSort } from "@/lib/sort";
 
@@ -220,6 +220,7 @@ export function RecycleBinPage() {
         ) : filtered.length === 0 ? (
           <div className="p-12 text-center text-sm text-muted">No documents match your search.</div>
         ) : (
+          <ScrollPane>
           <ResizableTable storageKey="recyclebin" className="w-full text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
@@ -291,6 +292,7 @@ export function RecycleBinPage() {
               ))}
             </tbody>
           </ResizableTable>
+          </ScrollPane>
         )}
       </Card>
 

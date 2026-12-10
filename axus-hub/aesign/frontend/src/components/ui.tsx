@@ -247,3 +247,75 @@ export function ColResizer() {
     />
   );
 }
+
+/* ---------------------------------------------------------------------------
+ * Fixed-viewport scroll pane for long tables.
+ * Sizes itself to fill the window from its top edge down (minus a bottom gap)
+ * and locks page scrolling while mounted, so everything above it (app bar,
+ * page title, filters) and the sticky column headers never move — only the
+ * rows scroll. Re-measures on window resize and whenever content above it
+ * changes height (banners, filter rows wrapping, custom date range, …).
+ * On very small windows (pane would be < MIN_PANE) it falls back to normal
+ * page scrolling.
+ * ------------------------------------------------------------------------- */
+const MIN_PANE = 240;
+const BOTTOM_GAP = 24;
+
+export function ScrollPane({ className, children }: { className?: string; children: React.ReactNode }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  React.useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const prevOverflow = root.style.overflow;
+    let raf = 0;
+
+    const fit = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        // Measure relative to the document so a stale page scroll offset doesn't skew it.
+        const top = el.getBoundingClientRect().top + window.scrollY;
+        const h = Math.floor(window.innerHeight - top - BOTTOM_GAP);
+        if (h >= MIN_PANE) {
+          window.scrollTo(0, 0);
+          root.style.overflow = "hidden";
+          el.style.maxHeight = `${h}px`;
+        } else {
+          root.style.overflow = prevOverflow;
+          el.style.maxHeight = "";
+        }
+      });
+    };
+
+    fit();
+    // The page fades/slides in (main.view-in); measure again once it settles.
+    const settle = window.setTimeout(fit, 450);
+    window.addEventListener("resize", fit);
+    const ro = new ResizeObserver(fit);
+    // Anything above the pane changing height moves its top edge.
+    let n: Element | null = el.parentElement;
+    while (n && n !== document.body) {
+      ro.observe(n);
+      let sib = n.previousElementSibling;
+      while (sib) {
+        ro.observe(sib);
+        sib = sib.previousElementSibling;
+      }
+      n = n.parentElement;
+    }
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(settle);
+      window.removeEventListener("resize", fit);
+      ro.disconnect();
+      root.style.overflow = prevOverflow;
+    };
+  }, []);
+
+  return (
+    <div ref={ref} className={cn("overflow-auto overscroll-contain rounded-[inherit]", className)}>
+      {children}
+    </div>
+  );
+}
