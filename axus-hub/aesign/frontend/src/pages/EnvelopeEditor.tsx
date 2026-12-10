@@ -14,6 +14,7 @@ import {
   PenLine,
   Pencil,
   Plus,
+  RefreshCw,
   Send,
   Trash2,
   Type,
@@ -53,6 +54,7 @@ const TOOLS: { type: FieldType; label: string; icon: typeof PenLine }[] = [
 const EVENT_LABELS: Record<string, string> = {
   created: "Created",
   document_uploaded: "Document uploaded",
+  document_replaced: "Document replaced",
   sent: "Sent",
   viewed: "Viewed",
   reminded: "Reminder sent",
@@ -379,6 +381,50 @@ export function EnvelopeEditor() {
     }
   }
 
+  // Replace the document on an unsent draft (e.g. a corrected Word file) without
+  // recreating the envelope. Recipients and placed fields are kept.
+  const replaceRef = useRef<HTMLInputElement>(null);
+  const [replacing, setReplacing] = useState(false);
+  const [docVersion, setDocVersion] = useState(0); // busts the preview cache after a replace
+  async function startReplace() {
+    if (
+      !(await confirmDialog({
+        title: "Replace document",
+        message:
+          "Upload a new copy of this document? Recipients and placed fields are kept in the same spots, so check them afterwards if the layout changed.",
+        confirmText: "Choose file",
+        cancelText: "Cancel",
+      }))
+    )
+      return;
+    replaceRef.current?.click();
+  }
+  async function onReplace(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow picking the same file again later
+    if (!file) return;
+    setError(null);
+    setNotice(null);
+    setReplacing(true);
+    try {
+      // Save pending edits first so the reload after replacing doesn't drop them.
+      if (dirty) await persist();
+      const res = await api.uploadDocument(id, file);
+      await load();
+      setDocVersion((v) => v + 1);
+      const removed = res?.removedFields ?? 0;
+      setNotice(
+        removed
+          ? `Document replaced. ${removed} field${removed === 1 ? " was" : "s were"} on pages the new copy doesn't have and ${removed === 1 ? "was" : "were"} removed. Check the remaining fields.`
+          : "Document replaced. Check that the fields are still in the right spots.",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Replace failed");
+    } finally {
+      setReplacing(false);
+    }
+  }
+
   // Persist recipients/fields/settings. In "new" mode this first CREATES the
   // envelope + applies the (pre-filled) template, then saves everything onto it.
   // Returns the real envelope id. Does not navigate.
@@ -589,6 +635,26 @@ export function EnvelopeEditor() {
               <Mail className="h-4 w-4" /> Send a copy
             </Button>
           )}
+          {!isNew && detail.envelope.status === "draft" && !!detail.envelope.pdf_file && (
+            <>
+              <input
+                ref={replaceRef}
+                type="file"
+                accept=".pdf,.docx,.doc"
+                className="hidden"
+                onChange={onReplace}
+              />
+              <Button
+                variant="outline"
+                onClick={() => void startReplace()}
+                disabled={replacing}
+                title="Upload a new copy of the document (PDF or Word) without recreating this draft"
+              >
+                <RefreshCw className="h-4 w-4" />
+                {replacing ? "Replacing…" : "Replace document"}
+              </Button>
+            </>
+          )}
           {(detail.envelope.status === "draft" ||
             detail.envelope.status === "sent" ||
             detail.envelope.status === "partially_completed") &&
@@ -780,7 +846,13 @@ export function EnvelopeEditor() {
           {/* Document */}
           <div className="max-h-[calc(100vh-160px)] overflow-y-auto rounded-[var(--radius-card)] border border-line bg-canvas p-4">
             <PdfCanvas
-              url={isNew ? api.templatePreviewUrl(docType, company, docNumber) : api.documentUrl(id)}
+              url={
+                isNew
+                  ? api.templatePreviewUrl(docType, company, docNumber)
+                  : docVersion
+                    ? `${api.documentUrl(id)}?v=${docVersion}`
+                    : api.documentUrl(id)
+              }
               // A completed document's sealed PDF already carries every signature/
               // value — showing field boxes on top would just clutter it. Before
               // then, boxes are shown but locked once the document leaves draft.

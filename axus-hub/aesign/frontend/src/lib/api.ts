@@ -156,8 +156,16 @@ export const api = {
     fd.append("file", file);
     return fetch(`/api/envelopes/${id}/document`, { method: "POST", body: fd }).then(
       async (res) => {
-        if (!res.ok) throw new Error(`Upload failed (${res.status})`);
-        return res.json();
+        if (!res.ok) {
+          const body = await res.json().catch(() => null);
+          throw new Error(body?.error ?? `Upload failed (${res.status})`);
+        }
+        return res.json() as Promise<{
+          ok: boolean;
+          pdf: string | null;
+          replaced?: boolean;
+          removedFields?: number;
+        }>;
       },
     );
   },

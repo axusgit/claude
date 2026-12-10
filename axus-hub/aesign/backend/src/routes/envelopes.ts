@@ -14,6 +14,7 @@ import { generateCocPdf } from "../cocpdf.js";
 import { generateSlaPdf } from "../slapdf.js";
 import { envelopeDocName } from "../docname.js";
 import { pinDocxPagination } from "../docxpaginate.js";
+import { PDFDocument } from "pdf-lib";
 import { isOnCallQuote, notifyOnCallQuoteCompleted, notifyEnvelopeCallback } from "../oncall.js";
 import { logActivity, renameActivity } from "./activity.js";
 
@@ -820,8 +821,14 @@ export async function envelopeRoutes(app: FastifyInstance) {
     const id = requireStaff(req, reply);
     if (!id) return;
     const envId = (req.params as { id: string }).id;
-    const env = await pool.query(`select id from envelope where id = $1`, [envId]);
+    const env = await pool.query(`select id, status, pdf_file from envelope where id = $1`, [envId]);
     if (!env.rowCount) return reply.code(404).send({ error: "Not found" });
+    // Replacing an existing document is only allowed before it's sent: once
+    // signers have it, the signed content must not change underneath them.
+    const replacing = !!env.rows[0].pdf_file;
+    if (replacing && env.rows[0].status !== "draft") {
+      return reply.code(409).send({ error: "The document can only be replaced while it's a draft." });
+    }
 
     const file = await req.file();
     if (!file) return reply.code(400).send({ error: "No file uploaded" });
@@ -838,6 +845,28 @@ export async function envelopeRoutes(app: FastifyInstance) {
       pdfFile = await convertToPdf(join(config.storageDir, stored), file.filename, envId);
     }
 
+    // A failed conversion on REPLACE keeps the current document as-is.
+    if (replacing && !pdfFile) {
+      return reply
+        .code(422)
+        .send({ error: "Could not convert this file to PDF, so the current document was kept. Please upload a PDF or .docx." });
+    }
+
+    // On replace, keep placed fields (same template ⇒ same spots) but drop any
+    // that sit on pages the new document no longer has.
+    let removedFields = 0;
+    if (replacing && pdfFile) {
+      try {
+        const pages = (await PDFDocument.load(await readFile(join(config.storageDir, pdfFile)), {
+          ignoreEncryption: true,
+        })).getPageCount();
+        const del = await pool.query(`delete from field where envelope_id = $1 and page > $2`, [envId, pages]);
+        removedFields = del.rowCount ?? 0;
+      } catch {
+        /* unreadable page count: leave fields alone */
+      }
+    }
+
     // Use the uploaded file's name (sans extension) as the document title —
     // SOW/MSA/etc. no longer ask for a title up front.
     const docTitle = file.filename.replace(/\.[^.]+$/, "").trim().slice(0, 200) || "Untitled document";
@@ -848,8 +877,8 @@ export async function envelopeRoutes(app: FastifyInstance) {
       envId,
     ]);
     await pool.query(
-      `insert into event (envelope_id, actor, type, detail) values ($1, $2, 'document_uploaded', $3)`,
-      [envId, id.email, file.filename],
+      `insert into event (envelope_id, actor, type, detail) values ($1, $2, $3, $4)`,
+      [envId, id.email, replacing ? "document_replaced" : "document_uploaded", file.filename],
     );
     // The uploaded file's name is now the document's real name — keep the
     // activity log in sync so its creation entry shows the same name.
@@ -859,7 +888,7 @@ export async function envelopeRoutes(app: FastifyInstance) {
         .code(422)
         .send({ error: "Could not convert this file to PDF. Please upload a PDF or .docx." });
     }
-    return { ok: true, file: stored, pdf: pdfFile };
+    return { ok: true, file: stored, pdf: pdfFile, replaced: replacing, removedFields };
   });
 
   // Attach a stored template as this envelope's document, based on its doc_type.
