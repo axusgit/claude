@@ -87,7 +87,7 @@ function InvoiceCell({
       value={val}
       disabled={!enabled || saving}
       placeholder={enabled ? "Add #" : "—"}
-      title={enabled ? "Invoice number (press Enter to save)" : "Available once the document is Completed"}
+      title={enabled ? (val ? `${val} (press Enter to save)` : "Invoice number (press Enter to save)") : "Available once the document is Completed"}
       onChange={(ev) => setVal(ev.target.value)}
       onBlur={() => void commit()}
       onKeyDown={(ev) => {
@@ -98,7 +98,7 @@ function InvoiceCell({
         }
       }}
       maxLength={60}
-      className="w-24 rounded-md border border-line bg-surface px-2 py-1 text-sm outline-none focus:border-brand disabled:cursor-not-allowed disabled:border-transparent disabled:bg-transparent disabled:text-muted"
+      className="w-full min-w-[6rem] rounded-md border border-line bg-surface px-2 py-1 text-sm outline-none focus:border-brand disabled:cursor-not-allowed disabled:border-transparent disabled:bg-transparent disabled:text-muted"
     />
   );
 }
