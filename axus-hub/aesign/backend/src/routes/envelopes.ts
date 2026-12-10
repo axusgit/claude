@@ -13,6 +13,7 @@ import { generateBaaPdf, etTodayLong } from "../baapdf.js";
 import { generateCocPdf } from "../cocpdf.js";
 import { generateSlaPdf } from "../slapdf.js";
 import { envelopeDocName } from "../docname.js";
+import { pinDocxPagination } from "../docxpaginate.js";
 import { isOnCallQuote, notifyOnCallQuoteCompleted, notifyEnvelopeCallback } from "../oncall.js";
 import { logActivity, renameActivity } from "./activity.js";
 
@@ -33,9 +34,14 @@ async function convertToPdf(
   envId: string,
 ): Promise<string | null> {
   try {
-    const buf = await readFile(inputPath);
+    let buf: Buffer = await readFile(inputPath);
+    // Keep Word's page breaks: LibreOffice otherwise re-flows "Enter-padded"
+    // sections onto different pages than Word shows (see docxpaginate.ts).
+    if (/\.docx$/i.test(originalName)) buf = await pinDocxPagination(buf);
     const form = new FormData();
-    form.append("files", new Blob([buf]), originalName);
+    form.append("files", new Blob([new Uint8Array(buf)]), originalName);
+    // Keep the TOC page numbers Word saved instead of LibreOffice recomputing them.
+    form.append("updateIndexes", "false");
     const res = await fetch(`${config.gotenbergUrl}/forms/libreoffice/convert`, {
       method: "POST",
       body: form,
