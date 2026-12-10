@@ -75,7 +75,7 @@ export function SortHeader({
   suffix?: React.ReactNode;
 }) {
   return (
-    <th className={cn("px-4 py-3 font-medium", className)}>
+    <th className={cn("relative px-4 py-3 font-medium", className)}>
       <button
         type="button"
         onClick={onClick}
@@ -97,6 +97,7 @@ export function SortHeader({
         )}
       </button>
       {suffix}
+      <ColResizer />
     </th>
   );
 }
@@ -112,5 +113,131 @@ export function StatusBadge({ status }: { status: string }) {
     >
       {s.label}
     </span>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * Resizable table columns.
+ * Wrap a table in <ResizableTable storageKey="..."> and every <SortHeader>
+ * inside it (plus any <ColResizer/> placed in a plain <th className="relative">)
+ * gets a drag handle on its right edge. Widths are remembered per browser in
+ * localStorage; double-click any handle to go back to automatic widths.
+ * ------------------------------------------------------------------------- */
+type ResizeCtx = {
+  start: (th: HTMLTableCellElement, e: React.PointerEvent) => void;
+  reset: () => void;
+};
+const ResizeContext = React.createContext<ResizeCtx | null>(null);
+const MIN_COL = 48;
+
+export function ResizableTable({
+  storageKey,
+  className,
+  children,
+}: {
+  storageKey: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const key = `aesign.colwidths.${storageKey}`;
+  const tableRef = React.useRef<HTMLTableElement>(null);
+  const [widths, setWidths] = React.useState<number[] | null>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(key) ?? "null");
+      return Array.isArray(v) && v.every((n) => typeof n === "number") ? v : null;
+    } catch {
+      return null;
+    }
+  });
+
+  // Drop saved widths if the column count changed (e.g. a column was added).
+  React.useEffect(() => {
+    const n = tableRef.current?.querySelectorAll("thead tr:first-child > th").length ?? 0;
+    if (widths && n && widths.length !== n) {
+      localStorage.removeItem(key);
+      setWidths(null);
+    }
+  }, [widths, key]);
+
+  const ctx = React.useMemo<ResizeCtx>(
+    () => ({
+      start: (th, e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const table = tableRef.current;
+        if (!table) return;
+        const ths = Array.from(table.querySelectorAll<HTMLTableCellElement>("thead tr:first-child > th"));
+        const base = ths.map((h) => Math.round(h.getBoundingClientRect().width));
+        const i = th.cellIndex;
+        const startX = e.clientX;
+        let latest = base;
+        const move = (ev: PointerEvent) => {
+          latest = [...base];
+          latest[i] = Math.max(MIN_COL, base[i] + ev.clientX - startX);
+          setWidths(latest);
+        };
+        const up = () => {
+          window.removeEventListener("pointermove", move);
+          window.removeEventListener("pointerup", up);
+          document.body.style.cursor = "";
+          document.body.style.userSelect = "";
+          localStorage.setItem(key, JSON.stringify(latest));
+        };
+        document.body.style.cursor = "col-resize";
+        document.body.style.userSelect = "none";
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+      },
+      reset: () => {
+        localStorage.removeItem(key);
+        setWidths(null);
+      },
+    }),
+    [key],
+  );
+
+  // Fixed layout once the user has sized anything: every column but the last
+  // gets its width; the last (usually the actions column) takes what's left,
+  // and the table may grow past the card (the wrapper scrolls sideways).
+  const style: React.CSSProperties | undefined = widths
+    ? { tableLayout: "fixed", width: "100%", minWidth: widths.reduce((a, b) => a + b, 0) }
+    : undefined;
+
+  return (
+    <ResizeContext.Provider value={ctx}>
+      <table ref={tableRef} className={className} style={style}>
+        {widths && (
+          <colgroup>
+            {widths.map((w, i) => (
+              <col key={i} style={i === widths.length - 1 ? { minWidth: w } : { width: w }} />
+            ))}
+          </colgroup>
+        )}
+        {children}
+      </table>
+    </ResizeContext.Provider>
+  );
+}
+
+/** Drag handle on the right edge of a header cell (the <th> must be `relative`). */
+export function ColResizer() {
+  const ctx = React.useContext(ResizeContext);
+  if (!ctx) return null;
+  return (
+    <span
+      role="separator"
+      aria-orientation="vertical"
+      title="Drag to resize · double-click to reset all columns"
+      onPointerDown={(e) => {
+        const th = (e.currentTarget as HTMLElement).closest("th");
+        if (th) ctx.start(th as HTMLTableCellElement, e);
+      }}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        ctx.reset();
+      }}
+      className="absolute right-0 top-1/2 z-10 h-6 w-2 -translate-y-1/2 cursor-col-resize select-none touch-none border-r-2 border-line hover:border-brand"
+    />
   );
 }

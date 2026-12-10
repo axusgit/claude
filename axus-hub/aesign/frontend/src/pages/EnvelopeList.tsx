@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Archive, Check, Circle, Copy, Download, FilePen, FileSignature, HardDrive, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { api, companiesApi, contactsApi, type Company, type Contact, type Envelope } from "@/lib/api";
-import { Button, Card, Input, SortHeader, StatusBadge } from "@/components/ui";
+import { Button, Card, Input, SortHeader, ResizableTable, StatusBadge } from "@/components/ui";
 import { confirmDialog } from "@/lib/confirm";
 import { dirCmp, useSort } from "@/lib/sort";
 
@@ -698,7 +698,7 @@ export function EnvelopeList() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <ResizableTable storageKey="documents" className="w-full text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
                 <SortHeader className="px-2.5" label="Title" active={sort === "title"} dir={dir} onClick={() => toggle("title")} />
@@ -873,7 +873,7 @@ export function EnvelopeList() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ResizableTable>
           </div>
         )}
       </Card>
