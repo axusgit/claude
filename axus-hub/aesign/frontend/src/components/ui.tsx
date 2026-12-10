@@ -139,10 +139,12 @@ export function ResizableTable({
   className?: string;
   children: React.ReactNode;
 }) {
-  const key = `aesign.colwidths.${storageKey}`;
+  // v2: widths are stored as percentages of the table width (always sum to 100).
+  const key = `aesign.colwidths.v2.${storageKey}`;
   const tableRef = React.useRef<HTMLTableElement>(null);
   const [widths, setWidths] = React.useState<number[] | null>(() => {
     try {
+      localStorage.removeItem(`aesign.colwidths.${storageKey}`); // old px format
       const v = JSON.parse(localStorage.getItem(key) ?? "null");
       return Array.isArray(v) && v.every((n) => typeof n === "number") ? v : null;
     } catch {
@@ -161,19 +163,28 @@ export function ResizableTable({
 
   const ctx = React.useMemo<ResizeCtx>(
     () => ({
+      // Splitter behaviour: dragging the divider after column i moves space
+      // between column i and column i+1, so the table always fills its width.
       start: (th, e) => {
         e.preventDefault();
         e.stopPropagation();
         const table = tableRef.current;
         if (!table) return;
         const ths = Array.from(table.querySelectorAll<HTMLTableCellElement>("thead tr:first-child > th"));
-        const base = ths.map((h) => Math.round(h.getBoundingClientRect().width));
         const i = th.cellIndex;
+        if (i >= ths.length - 1) return;
+        const px = ths.map((h) => h.getBoundingClientRect().width);
+        const total = px.reduce((x, y) => x + y, 0) || 1;
         const startX = e.clientX;
-        let latest = base;
+        const pair = px[i] + px[i + 1];
+        const toPct = (arr: number[]) => arr.map((w) => (w / total) * 100);
+        let latest = toPct(px);
         const move = (ev: PointerEvent) => {
-          latest = [...base];
-          latest[i] = Math.max(MIN_COL, base[i] + ev.clientX - startX);
+          const left = Math.min(pair - MIN_COL, Math.max(MIN_COL, px[i] + ev.clientX - startX));
+          const next = [...px];
+          next[i] = left;
+          next[i + 1] = pair - left;
+          latest = toPct(next);
           setWidths(latest);
         };
         const up = () => {
@@ -196,12 +207,7 @@ export function ResizableTable({
     [key],
   );
 
-  // Fixed layout once the user has sized anything: every column but the last
-  // gets its width; the last (usually the actions column) takes what's left,
-  // and the table may grow past the card (the wrapper scrolls sideways).
-  const style: React.CSSProperties | undefined = widths
-    ? { tableLayout: "fixed", width: "100%", minWidth: widths.reduce((a, b) => a + b, 0) }
-    : undefined;
+  const style: React.CSSProperties | undefined = widths ? { tableLayout: "fixed", width: "100%" } : undefined;
 
   return (
     <ResizeContext.Provider value={ctx}>
@@ -209,7 +215,7 @@ export function ResizableTable({
         {widths && (
           <colgroup>
             {widths.map((w, i) => (
-              <col key={i} style={i === widths.length - 1 ? { minWidth: w } : { width: w }} />
+              <col key={i} style={{ width: `${w}%` }} />
             ))}
           </colgroup>
         )}
@@ -227,7 +233,7 @@ export function ColResizer() {
     <span
       role="separator"
       aria-orientation="vertical"
-      title="Drag to resize · double-click to reset all columns"
+      title="Drag to resize · double-click to reset to automatic widths"
       onPointerDown={(e) => {
         const th = (e.currentTarget as HTMLElement).closest("th");
         if (th) ctx.start(th as HTMLTableCellElement, e);
