@@ -46,7 +46,7 @@ export function App() {
   return (
     <div className="min-h-full">
       <header className="esign-topbar">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-5">
+        <div className="mx-auto flex h-14 max-w-[110rem] items-center gap-6 px-5 lg:px-8">
           <Link to="/" className="flex items-center gap-2">
             <img src="/assets/axus-logo.png" alt="Axus Technologies" className="h-8 w-auto brand-logo" />
             <span className="brand-gradient text-[15px] font-semibold">eSign</span>
@@ -95,7 +95,7 @@ export function App() {
         </div>
         <div className="accent-strip h-0.5" />
       </header>
-      <main key={pathname} className="view-in mx-auto max-w-6xl px-5 py-6">
+      <main key={pathname} className="view-in mx-auto max-w-[110rem] px-5 py-6 lg:px-8">
         <Routes>
           <Route path="/" element={<EnvelopeList />} />
           <Route path="/envelopes/:id" element={<EnvelopeEditor />} />
