@@ -491,6 +491,49 @@ def notify_participants_closed(ticket_id: int, body: str = "", author_id=None, a
                          staff_to_inbox=True)
 
 
+def notify_participant_added(ticket_id: int, user_id: int, by_user_id=None):
+    """Email someone who was just added to a ticket (Ticket Users / portal participants)
+    so they know they're on it. Only the added person is emailed; skipped when they
+    added themselves. Same gates as other participant emails (PARTICIPANT_NOTIFY_ENABLED,
+    CLIENT_NOTIFY_ALLOW, hidden Dummy Business, system accounts)."""
+    if not _participants_enabled() or not user_id or user_id == by_user_id:
+        return
+    db = SessionLocal()
+    try:
+        t = db.query(Ticket).filter(Ticket.id == ticket_id).first()
+        u = db.query(User).filter(User.id == user_id).first()
+        if not t or not u or not u.email:
+            return
+        em = u.email.lower()
+        if em in SYS_EMAILS:
+            return
+        from app.models.client import Client
+        hidden = {c.id for c in db.query(Client.id).filter(Client.company_name == "Dummy Business").all()}
+        if u.client_id in hidden:
+            return
+        is_staff = _v(u.role) in ("admin", "technician")
+        if not is_staff and client_blocked(em):
+            return   # pre-production: client emails suppressed unless allow-listed
+        lead = f"{_author_display(db, by_user_id, None)} added you to this ticket."
+        block = ("You'll receive an email whenever there's a new reply or update on it.")
+        # staff open it in the console; added client participants get email updates only
+        link = _ticket_url() if is_staff else ""
+        subject = f"[{t.reference}] You've been added · {_biz(t)} · {t.title}"
+        text = (("" if is_staff else NO_REPLY_NOTICE_TEXT + _portal_url() + "\n\n")
+                + f"Ticket {t.reference} — {t.title}\n"
+                + (f"\nDescription:\n{(t.description or '').strip()}\n" if (t.description or '').strip() else "")
+                + f"\nHi {_first_name(u.full_name)},\n\n{lead}\n\n{block}\n\n"
+                + (f"View it: {link}\n" if link else "")
+                + "\nYou're receiving this because you were added to this ticket.\n")
+        html = _participant_html(u.full_name, lead, block, t, link, is_staff=is_staff,
+                                 note="You're receiving this because you were added to this ticket.")
+        mailer.send_email([u.email], subject, text, html)
+    except Exception as e:
+        print(f"[notify] participant_added failed: {e}", flush=True)
+    finally:
+        db.close()
+
+
 TICKET_RECEIVED_MSG = ("Thank you for initiating a case with Axus Technologies. Our team will "
                        "promptly review the case and provide you with a timely response.")
 

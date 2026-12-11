@@ -752,8 +752,8 @@ def list_watchers(ticket_id: int, db: Session = Depends(get_db), _=Depends(get_c
 
 
 @router.post("/{ticket_id}/watchers", response_model=WatcherOut)
-def add_watcher(ticket_id: int, data: WatcherIn, db: Session = Depends(get_db),
-                current_user: User = Depends(get_current_user)):
+def add_watcher(ticket_id: int, data: WatcherIn, background: BackgroundTasks,
+                db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     ticket = db.query(Ticket).filter(Ticket.id == ticket_id).first()
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
@@ -784,6 +784,8 @@ def add_watcher(ticket_id: int, data: WatcherIn, db: Session = Depends(get_db),
     db.add(TicketWatcher(ticket_id=ticket_id, user_id=user.id))
     _log_activity(db, ticket_id, current_user.id, "user_added", f"Added {user.full_name} to the ticket")
     db.commit()
+    from app import notify
+    background.add_task(notify.notify_participant_added, ticket_id, user.id, current_user.id)
     return user
 
 

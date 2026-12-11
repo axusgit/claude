@@ -495,8 +495,8 @@ def org_users(db: Session = Depends(get_db), user: User = Depends(require_client
 
 
 @router.post("/tickets/{ticket_id}/participants")
-def add_participant(ticket_id: int, data: ParticipantIn, db: Session = Depends(get_db),
-                    user: User = Depends(require_client_user)):
+def add_participant(ticket_id: int, data: ParticipantIn, background: BackgroundTasks,
+                    db: Session = Depends(get_db), user: User = Depends(require_client_user)):
     t = _owned_ticket(db, ticket_id, user)
     if t.status == TicketStatus.closed:
         raise HTTPException(status_code=409, detail="This case is closed.")
@@ -530,6 +530,8 @@ def add_participant(ticket_id: int, data: ParticipantIn, db: Session = Depends(g
     db.add(TicketWatcher(ticket_id=ticket_id, user_id=target.id))
     _log_activity(db, ticket_id, user.id, "participant_added", f"{user.full_name} added {target.full_name} to the ticket")
     db.commit()
+    from app import notify
+    background.add_task(notify.notify_participant_added, ticket_id, target.id, user.id)
     return _participant(target, False)
 
 
