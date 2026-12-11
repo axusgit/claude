@@ -2982,7 +2982,12 @@ This can't be undone.`)) return;
     startSsoWatch();   // auto-recover if the SSO gateway session later expires
     startLiveRefresh();   // keep the queue + open case live without a manual refresh
   }
-  async function enter() { await loadAll(); showApp(); showDashboard(); }
+  // Every load (incl. a hard refresh, Ctrl+Shift+R) lands on My Tickets.
+  async function enter() {
+    await loadAll(); showApp();
+    const mine = document.querySelector('.nav-item[data-filter="mine"]');
+    if (mine) mine.click(); else showDashboard();
+  }
 
   return { start };
 })();
