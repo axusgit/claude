@@ -1925,8 +1925,14 @@ const Staff = (() => {
       showQueue(); await loadTickets();
     } catch (err) { toast(err.message); }
   }
-  async function createTicket(payload, files) {
+  async function createTicket(payload, files, users) {
     const t = await api("/api/tickets/", { method: "POST", body: payload });
+    for (const u of (users || [])) {
+      if (u.user_id && u.user_id === payload.reporter_user_id) continue;   // already on it as the opener
+      const body = u.user_id ? { user_id: u.user_id } : { email: u.email };
+      try { await api(`/api/tickets/${t.id}/watchers`, { method: "POST", body }); }
+      catch (e) { toast(`Couldn't add ${u.label}: ${e.message}`); }
+    }
     for (const f of (files || [])) {
       const fd = new FormData(); fd.append("file", f);
       try { await api(`/api/tickets/${t.id}/attachments`, { method: "POST", form: fd }); }
@@ -2344,6 +2350,61 @@ This can't be undone.`)) return;
 
   /* ---------- New / Edit ticket modal ---------- */
   let ticketEditId = null;
+  // Ticket Users staged on the New Ticket form; added via /watchers right after create.
+  let ntUsers = [];      // [{user_id?, email?, label}]
+  let ntBizUsers = [];   // the selected business's users (for the picker)
+  async function loadNtTicketUsers(clientId) {
+    ntBizUsers = [];
+    if (clientId) {
+      try { ntBizUsers = await api(`/api/clients/${clientId}/portal-users`); } catch (e) { /* ignore */ }
+    }
+    // a business change invalidates staged business users; Axus staff and emails stay
+    const staffIds = new Set(staffUsers.map(u => u.id));
+    ntUsers = ntUsers.filter(x => !x.user_id || staffIds.has(x.user_id));
+    renderNtUsers();
+  }
+  function renderNtUsers() {
+    const list = $("nt-tu-list");
+    list.innerHTML = ntUsers.map((x, i) =>
+      `<div class="nt-file">👤 ${esc(x.label)} <button type="button" class="btn btn-ghost btn-xs nt-tu-rm" data-i="${i}" title="Remove">Remove</button></div>`).join("");
+    list.querySelectorAll(".nt-tu-rm").forEach(b => {
+      b.onclick = () => { ntUsers.splice(Number(b.dataset.i), 1); renderNtUsers(); };
+    });
+    const reporter = parseInt($("nt-contact").value) || null;
+    const taken = new Set([reporter, ...ntUsers.map(x => x.user_id).filter(Boolean)]);
+    const opt = u => `<option value="${u.id}">${esc(u.full_name)}${u.email ? ` (${esc(u.email)})` : ""}</option>`;
+    const biz = ntBizUsers.filter(u => !taken.has(u.id));
+    const staff = staffUsers.filter(u => !taken.has(u.id) && u.is_active !== false);
+    const sel = $("nt-tu-select");
+    sel.innerHTML = `<option value="">— Choose a user —</option>` +
+      (biz.length ? `<optgroup label="${esc(clientMap[$("nt-client").value] || "Business")} users">${biz.map(opt).join("")}</optgroup>` : "") +
+      (staff.length ? `<optgroup label="Axus staff">${staff.map(opt).join("")}</optgroup>` : "");
+    const full = ntUsers.length >= MAX_ADDITIONAL_USERS;
+    ["nt-tu-select", "nt-tu-add", "nt-tu-email", "nt-tu-email-btn"].forEach(id => $(id).disabled = full);
+  }
+  function ntAddUser() {
+    const uid = parseInt($("nt-tu-select").value);
+    if (!uid || ntUsers.length >= MAX_ADDITIONAL_USERS) return;
+    const u = ntBizUsers.find(x => x.id === uid) || staffUsers.find(x => x.id === uid);
+    if (!u) return;
+    ntUsers.push({ user_id: uid, label: u.full_name + (u.email ? ` (${u.email})` : "") });
+    renderNtUsers();
+  }
+  function ntAddEmail() {
+    const em = $("nt-tu-email").value.trim().toLowerCase();
+    if (!em) return;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { toast("Enter a valid email address."); return; }
+    if (ntUsers.length >= MAX_ADDITIONAL_USERS) return;
+    // reuse a known user when the email matches one
+    const known = [...ntBizUsers, ...staffUsers].find(u => (u.email || "").toLowerCase() === em);
+    if (known && (ntUsers.some(x => x.user_id === known.id) || known.id === parseInt($("nt-contact").value))) {
+      toast("That user is already on this ticket"); return;
+    }
+    if (!known && ntUsers.some(x => x.email === em)) { toast("That user is already on this ticket"); return; }
+    ntUsers.push(known ? { user_id: known.id, label: known.full_name + ` (${known.email})` } : { email: em, label: em });
+    $("nt-tu-email").value = "";
+    renderNtUsers();
+  }
   let ntPreset = null;  // {client_id, project_id} applied on the next showNew()
   const showNew = () => {
     ticketEditId = null;
@@ -2369,9 +2430,12 @@ This can't be undone.`)) return;
       $("nt-modal-title").textContent = "New Ticket";
     }
     ntPreset = null;
+    ntUsers = [];
+    $("nt-tu-section").style.display = "";
     $("new-modal").classList.remove("hidden");
     // load the Users for whichever Business is currently selected (onchange won't fire on open)
-    loadUsersInto($("nt-contact"), $("nt-client").value);
+    loadUsersInto($("nt-contact"), $("nt-client").value).then(() => renderNtUsers());
+    loadNtTicketUsers($("nt-client").value);
     $("nt-title").focus();
   };
   function newTicketInProject() {
@@ -2383,6 +2447,7 @@ This can't be undone.`)) return;
     const t = current;
     ticketEditId = t.id;
     $("nt-modal-title").textContent = "Edit Ticket";
+    $("nt-tu-section").style.display = "none";   // existing tickets use the Ticket Users card
     $("nt-submit").textContent = "Save changes";
     $("nt-error").textContent = "";
     $("nt-title").value = t.title || "";
@@ -2405,7 +2470,7 @@ This can't be undone.`)) return;
     await loadUsersInto($("nt-contact"), String(t.client_id));
     $("nt-contact").value = t.reporter_user_id ? String(t.reporter_user_id) : "";
   }
-  const closeNew = () => { $("new-modal").classList.add("hidden"); $("new-form").reset(); $("nt-file-list").innerHTML = ""; $("nt-error").textContent = ""; ticketEditId = null; };
+  const closeNew = () => { $("new-modal").classList.add("hidden"); $("new-form").reset(); $("nt-file-list").innerHTML = ""; $("nt-error").textContent = ""; ticketEditId = null; ntUsers = []; };
 
   async function loadUsersInto(selectEl, clientId) {
     selectEl.innerHTML = `<option value="">— None —</option>`;
@@ -2533,7 +2598,18 @@ This can't be undone.`)) return;
     };
 
     // ticket form: load users when business changes
-    $("nt-client").onchange = () => loadUsersInto($("nt-contact"), $("nt-client").value);
+    $("nt-client").onchange = () => {
+      loadUsersInto($("nt-contact"), $("nt-client").value);
+      if (!ticketEditId) loadNtTicketUsers($("nt-client").value);
+    };
+    $("nt-contact").onchange = () => {   // the opener can't also be an added user
+      const r = parseInt($("nt-contact").value);
+      if (r) ntUsers = ntUsers.filter(x => x.user_id !== r);
+      if (!ticketEditId) renderNtUsers();
+    };
+    $("nt-tu-add").onclick = ntAddUser;
+    $("nt-tu-email-btn").onclick = ntAddEmail;
+    $("nt-tu-email").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); ntAddEmail(); } };
     // New Ticket attachments: same dashed drop-box + staged chips as the reply/portal.
     $("nt-files").onchange = renderNtFiles;
     wireDropzone($("nt-upload-box"), files => { addFilesToInput($("nt-files"), files); renderNtFiles(); });
@@ -2895,7 +2971,7 @@ This can't be undone.`)) return;
           closeNew(); await loadTickets(); await openTicket(ticketEditId);
           toast("Ticket updated");
         } else {
-          await createTicket(payload, Array.from($("nt-files").files || []));
+          await createTicket(payload, Array.from($("nt-files").files || []), ntUsers.slice());
         }
       } catch (err) { $("nt-error").textContent = err.message; }
     };

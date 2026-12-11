@@ -641,6 +641,12 @@
             <option value="monitoring">Monitoring / Alert</option>
           </select></label>
         </div>
+        <div id="nt-tu-section">
+          <div class="nt-attach-label">Ticket Users <span class="muted">(optional · emailed on replies, up to 10)</span></div>
+          <div id="nt-tu-list" class="nt-file-list"></div>
+          <div class="tu-add"><select id="nt-tu-select"></select><button type="button" class="btn btn-ghost btn-xs" id="nt-tu-add">+ Add</button></div>
+          <div class="tu-add" style="margin-bottom:12px"><input type="email" id="nt-tu-email" placeholder="or add by email…" autocomplete="off" /><button type="button" class="btn btn-ghost btn-xs" id="nt-tu-email-btn">+ Add</button></div>
+        </div>
         <div class="form-row form-row-3">
           <label>Service address <span class="muted">(optional)</span><input type="text" id="nt-address" placeholder="Street, city, state, ZIP" autocomplete="street-address" /></label>
           <label>Phone number <span class="muted">(optional)</span><input type="tel" id="nt-phone" placeholder="(xxx) xxx-xxxx" autocomplete="tel" /></label>
@@ -712,6 +718,6 @@
   <div id="toast" class="toast hidden"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <script src="/static/confirm.js?v=1"></script>
-  <script src="/static/staff.js?v=136"></script>
+  <script src="/static/staff.js?v=137"></script>
 </body>
 </html>
