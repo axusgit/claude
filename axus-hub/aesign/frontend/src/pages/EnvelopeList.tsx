@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Archive, CalendarDays, Check, Circle, Copy, Download, FilePen, FileSignature, HardDrive, Hash, Pencil, Plus, Search, Send, Trash2, X } from "lucide-react";
 import { api, companiesApi, contactsApi, type Company, type Contact, type Envelope } from "@/lib/api";
@@ -23,6 +23,81 @@ function saveFilters(f: { company: string; status: string; range: string }) {
   } catch {
     /* ignore */
   }
+}
+
+/** Left-hand company list for the Documents page: "All companies" on top, then every
+ *  company with documents (plus a remembered selection). Fills the viewport height and
+ *  scrolls on its own, like the documents table. */
+function CompanySidebar({
+  companies,
+  counts,
+  total,
+  selected,
+  onSelect,
+}: {
+  companies: string[];
+  counts: Map<string, number>;
+  total: number;
+  selected: string;
+  onSelect: (c: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [q, setQ] = useState("");
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = ref.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      el.style.maxHeight = `${Math.max(240, Math.floor(window.innerHeight - top - 24))}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+  const shown = companies.filter((c) => !q.trim() || c.toLowerCase().includes(q.trim().toLowerCase()));
+  const item = (key: string, label: string, n: number, bold = false) => {
+    const active = selected === key;
+    return (
+      <button
+        key={key}
+        type="button"
+        onClick={() => onSelect(key)}
+        title={label}
+        className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors ${
+          active ? "bg-brand text-brand-fg" : "text-ink hover:bg-canvas hover:text-brand"
+        } ${bold ? "font-semibold" : ""}`}
+      >
+        <span className="truncate">{label}</span>
+        <span className={`shrink-0 text-xs ${active ? "text-brand-fg/90" : "text-muted"}`}>{n}</span>
+      </button>
+    );
+  };
+  return (
+    <Card className="w-60 shrink-0 p-0">
+      <div ref={ref} className="flex flex-col overflow-hidden">
+        <div className="space-y-2 border-b border-line p-2.5">
+          {item("all", "All companies", total, true)}
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+            <input
+              aria-label="Find a company"
+              placeholder="Find a company"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              className="h-8 w-full rounded-md border border-line bg-transparent pl-8 pr-2 text-sm outline-none focus:border-brand"
+            />
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2.5">
+          {shown.length === 0 ? (
+            <p className="px-2.5 py-1.5 text-xs text-muted">No matching companies.</p>
+          ) : (
+            shown.map((c) => item(c, c, counts.get(c) ?? 0))
+          )}
+        </div>
+      </div>
+    </Card>
+  );
 }
 
 type DocSortKey = "title" | "type" | "company" | "status" | "created" | "expires" | "invoice";
@@ -307,6 +382,15 @@ export function EnvelopeList() {
   const companyOptions = Array.from(
     new Set(envelopes.map((e) => (e.company ?? "").trim()).filter(Boolean)),
   ).sort((a, b) => a.localeCompare(b));
+  const companyCounts = new Map<string, number>();
+  for (const e of envelopes) {
+    const c = (e.company ?? "").trim();
+    if (c) companyCounts.set(c, (companyCounts.get(c) ?? 0) + 1);
+  }
+  // Keep a remembered company selectable even if it has no docs right now.
+  const sidebarCompanies = [...new Set([...companyOptions, ...(filterCompany !== "all" ? [filterCompany] : [])])].sort(
+    (a, b) => a.localeCompare(b),
+  );
   const { key: sort, dir, toggle } = useSort<DocSortKey>("created", "desc");
   const nav = useNavigate();
 
@@ -710,6 +794,17 @@ export function EnvelopeList() {
         </Card>
       )}
 
+      <div className="flex items-start gap-4">
+      {!loading && !error && envelopes.length > 0 && (
+        <CompanySidebar
+          companies={sidebarCompanies}
+          counts={companyCounts}
+          total={envelopes.length}
+          selected={filterCompany}
+          onSelect={setFilterCompany}
+        />
+      )}
+      <div className="min-w-0 flex-1 space-y-5">
       {!loading && !error && envelopes.length > 0 && (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -780,23 +875,6 @@ export function EnvelopeList() {
                   {t}
                 </option>
               ))}
-            </select>
-            <select
-              aria-label="Company"
-              value={filterCompany}
-              onChange={(e) => setFilterCompany(e.target.value)}
-              title="Company filter (remembered until set back to All companies)"
-              className={`${FIELD} ${fieldTone(filterCompany !== "all")} max-w-[16rem] px-2`}
-            >
-              <option value="all">All companies</option>
-              {/* Keep a remembered company selectable even if it has no docs right now. */}
-              {[...new Set([...companyOptions, ...(filterCompany !== "all" ? [filterCompany] : [])])]
-                .sort((a, b) => a.localeCompare(b))
-                .map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
             </select>
             <select
               aria-label="Status"
@@ -1031,6 +1109,8 @@ export function EnvelopeList() {
           </ScrollPane>
         )}
       </Card>
+      </div>
+      </div>
 
       {editDoc && (
         <div
