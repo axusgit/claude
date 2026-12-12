@@ -522,6 +522,21 @@ const App = (() => {
       $("close-x").onclick = () => finish(false);
     });
   }
+  // Show the new-ticket legal terms after Submit; resolves true (Accept) / false (Cancel).
+  function confirmSubmitTerms() {
+    return new Promise(resolve => {
+      const modal = $("submit-legal-modal");
+      modal.classList.remove("hidden");
+      const finish = val => {
+        modal.classList.add("hidden");
+        $("submit-legal-accept").onclick = $("submit-legal-cancel").onclick = $("submit-legal-x").onclick = null;
+        resolve(val);
+      };
+      $("submit-legal-accept").onclick = () => finish(true);
+      $("submit-legal-cancel").onclick = () => finish(false);
+      $("submit-legal-x").onclick = () => finish(false);
+    });
+  }
   async function reply(bodyText, files, close) {
     const res = await api(`/api/portal/tickets/${currentTicket}/comments`, { method: "POST", body: { body: bodyText || null, close: !!close } });
     const commentId = res && res.comment_id;   // tie the files to this reply
@@ -789,6 +804,7 @@ const App = (() => {
         $("nt-requested-by").focus();
         return;
       }
+      if (!(await confirmSubmitTerms())) return;
       try {
         await createTicket({
           title: $("nt-title").value.trim(),

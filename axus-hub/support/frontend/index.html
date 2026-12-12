@@ -289,10 +289,6 @@
         </label>
         <div id="nt-file-list" class="nt-file-list"></div>
         <p class="nt-attach-hint">Accepted formats: doc, pdf, jpg, jpeg, gif, png, xls, docx, xlsx, txt, pcapng, eml, pcap, wav, csv, mp4, mp3, heic.</p>
-        <label class="consent-check">
-          <input type="checkbox" id="nt-consent" required />
-          <span>By checking this box and submitting this request, I certify that I am a duly authorized representative of my organization and am empowered to request the services described herein on its behalf. I acknowledge and agree that services provided in response to this request may be subject to applicable charges and fees, and that all such services are furnished pursuant to, and governed by, the terms of the Master Services Agreement, applicable Statement of Work, and/or the applicable Service Level Agreement (SLA) or Service Level Commitment (SLC) in effect between my organization and Axus Technologies. I understand and agree that where no such Master Services Agreement, Statement of Work, SLA, or SLC is in effect between my organization and Axus Technologies, services are provided on a best-effort basis only, without any guaranteed response or resolution times, and may be billed at Axus Technologies' then-current standard time-and-materials rates. I further represent that the information provided in this request is true, accurate, and complete to the best of my knowledge.</span>
-        </label>
         <div id="nt-error" class="form-error"></div>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="nt-cancel">Cancel</button>
@@ -333,6 +329,21 @@
     </div>
   </div>
 
+  <!-- ===================== NEW TICKET: LEGAL ACCEPTANCE ===================== -->
+  <div id="submit-legal-modal" class="modal-overlay hidden" style="z-index:30">
+    <div class="modal close-modal-card">
+      <div class="modal-head">
+        <h2>Service request terms</h2>
+        <button class="modal-x" id="submit-legal-x" type="button">×</button>
+      </div>
+      <p class="close-legal">By accepting and submitting this request, I certify that I am a duly authorized representative of my organization and am empowered to request the services described herein on its behalf. I acknowledge and agree that services provided in response to this request may be subject to applicable charges and fees, and that all such services are furnished pursuant to, and governed by, the terms of the Master Services Agreement, applicable Statement of Work, and/or the applicable Service Level Agreement (SLA) or Service Level Commitment (SLC) in effect between my organization and Axus Technologies. I understand and agree that where no such Master Services Agreement, Statement of Work, SLA, or SLC is in effect between my organization and Axus Technologies, services are provided on a best-effort basis only, without any guaranteed response or resolution times, and may be billed at Axus Technologies' then-current standard time-and-materials rates. I further represent that the information provided in this request is true, accurate, and complete to the best of my knowledge.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="submit-legal-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="submit-legal-accept">Accept &amp; submit</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===================== CLOSE-CASE CONFIRMATION ===================== -->
   <div id="close-modal" class="modal-overlay hidden">
     <div class="modal close-modal-card">
@@ -351,7 +362,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="/static/confirm.js?v=1"></script>
-  <script src="/static/app.js?v=54"></script>
+  <script src="/static/app.js?v=55"></script>
   <script src="/static/tilt.js?v=2"></script>
 </body>
 </html>
