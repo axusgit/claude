@@ -27,7 +27,9 @@
     #detail-view .detail-head { align-items: center; }
     .detail-head .detail-back { flex: 0 0 auto; align-self: center; white-space: nowrap; margin: 0; }
     #detail-view .detail-side { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
-    #new-modal .modal { width: 100%; max-width: 912px; max-height: 90vh; overflow-y: auto; }
+    /* New Ticket modal is wider than the ticket view so the legal disclaimer fits
+       on screen without scrolling (the opened ticket keeps its own width). */
+    #new-modal .modal { width: min(1320px, 94vw); max-width: 94vw; max-height: 94vh; overflow-y: auto; }
     /* Attachments shown inline in the conversation timeline */
     .msg-attach { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
     .msg-attach a { color: var(--orange); text-decoration: none; font-weight: 600; }
