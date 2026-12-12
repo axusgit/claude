@@ -2557,7 +2557,7 @@ This can't be undone.`)) return;
     // customers
     $("cust-search").oninput = renderCustomers;
     bindSort("customer-table", custSort, renderCustomers);
-    $("new-customer-btn").onclick = () => { $("business-dd-menu").classList.add("hidden"); showCustModal(null); };
+    $("new-customer-btn").onclick = () => showCustModal(null);
     $("cust-modal-close").onclick = closeCustModal; $("cf-cancel").onclick = closeCustModal;
     $("cust-back-btn").onclick = () => { showCustomers(); renderCustomers(); };
     $("cd-edit-btn").onclick = () => showCustModal(currentCustomer);
@@ -2646,7 +2646,7 @@ This can't be undone.`)) return;
     $("uf-role").onchange = renderUsers;
     bindSort("user-table", userSort, renderUsers);
     $("show-hidden").onchange = async () => { await refreshUsers(); renderUsers(); };
-    $("new-user-btn").onclick = () => { $("users-dd-menu").classList.add("hidden"); showUserModal(null); };
+    $("new-user-btn").onclick = () => showUserModal(null);
     $("um-close").onclick = closeUserModal; $("uf-cancel").onclick = closeUserModal;
     $("user-form").onsubmit = async e => { e.preventDefault(); $("uf-error").textContent = ""; try { await saveUser(); } catch (err) { $("uf-error").textContent = err.message; } };
 
@@ -2719,19 +2719,16 @@ This can't be undone.`)) return;
 
     // sidebar Business/Users: clicking the label shows the existing list on the right
     // AND opens the "＋ New …" dropdown underneath it.
-    const wireNavDD = (btnId, menuId, showList) => {
-      $(btnId).onclick = e => {
-        e.stopPropagation();
+    // "New Business" / "New User" now live top-right on each list page.
+    const wireNavDD = (btnId, showList) => {
+      $(btnId).onclick = () => {
         document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
         $(btnId).classList.add("active");
-        showList();                              // render the existing rows on the right
-        $(menuId).classList.toggle("hidden");    // reveal ＋ New …
+        showList();
       };
-      $(menuId).onclick = e => e.stopPropagation();
-      document.addEventListener("click", () => $(menuId).classList.add("hidden"));
     };
-    wireNavDD("business-dd-btn", "business-dd-menu", () => { showCustomers(); renderCustomers(); });
-    wireNavDD("users-dd-btn", "users-dd-menu", () => { showUsers(); renderUsers(); });
+    wireNavDD("business-dd-btn", () => { showCustomers(); renderCustomers(); });
+    wireNavDD("users-dd-btn", () => { showUsers(); renderUsers(); });
 
     // detail controls
     // Moving a ticket to "Scheduled" requires a date FIRST: we reveal the picker and

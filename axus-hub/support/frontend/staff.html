@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css?v=76" />
-  <link rel="stylesheet" href="/static/staff.css?v=117" />
+  <link rel="stylesheet" href="/static/staff.css?v=118" />
 </head>
 <body>
   <!-- ===================== LOGIN ===================== -->
@@ -92,16 +92,10 @@
             <button type="button" class="side-label" data-toggle>Manage <span class="side-caret">▾</span></button>
             <div class="nav-group-body">
               <div class="nav-dd">
-                <button type="button" class="nav-item nav-dd-btn" id="business-dd-btn" aria-haspopup="true">Businesses <span class="nav-count" id="c-customers"></span><span class="nav-dd-caret">▾</span></button>
-                <div class="nav-dd-menu hidden" id="business-dd-menu" role="menu">
-                  <button type="button" class="nav-dd-item" id="new-customer-btn" role="menuitem"><span class="nav-dd-plus">＋</span> New Business</button>
-                </div>
+                <button type="button" class="nav-item nav-dd-btn" id="business-dd-btn" aria-haspopup="true">Businesses <span class="nav-count" id="c-customers"></span></button>
               </div>
               <div class="nav-dd">
-                <button type="button" class="nav-item nav-dd-btn" id="users-dd-btn" aria-haspopup="true">Users <span class="nav-count" id="c-users"></span><span class="nav-dd-caret">▾</span></button>
-                <div class="nav-dd-menu hidden" id="users-dd-menu" role="menu">
-                  <button type="button" class="nav-dd-item" id="new-user-btn" role="menuitem"><span class="nav-dd-plus">＋</span> New User</button>
-                </div>
+                <button type="button" class="nav-item nav-dd-btn" id="users-dd-btn" aria-haspopup="true">Users <span class="nav-count" id="c-users"></span></button>
               </div>
             </div>
           </div>
@@ -385,6 +379,7 @@
         <section id="customers-view" class="hidden">
           <div class="page-head">
             <div><h2>Businesses</h2><p class="muted" id="cust-summary"></p></div>
+            <button type="button" class="btn btn-primary btn-sm" id="new-customer-btn">New Business</button>
           </div>
           <div class="toolbar">
             <input type="search" id="cust-search" placeholder="Search business…" class="search-box" />
@@ -456,6 +451,7 @@
         <section id="users-view" class="hidden">
           <div class="page-head">
             <div><h2>Users</h2><p class="muted" id="users-summary"></p></div>
+            <button type="button" class="btn btn-primary btn-sm" id="new-user-btn">New User</button>
           </div>
           <div class="toolbar">
             <input type="search" id="user-search" placeholder="Search users…" class="search-box" />
@@ -719,6 +715,6 @@
   <div id="toast" class="toast hidden"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <script src="/static/confirm.js?v=1"></script>
-  <script src="/static/staff.js?v=138"></script>
+  <script src="/static/staff.js?v=139"></script>
 </body>
 </html>
