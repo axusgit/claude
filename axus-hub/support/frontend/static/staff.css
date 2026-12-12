@@ -584,7 +584,7 @@ html[data-theme="dark"] .login-logo { filter: none; }
 
 /* New Ticket sidebar tab: orange outlined rectangle, no fill (every state). */
 .nav-item.nav-action,
-.nav-item.nav-action.active { background: transparent; color: var(--orange); border: 1.5px solid var(--orange); border-radius: 6px; font-weight: 600; }
+.nav-item.nav-action.active { background: transparent; color: var(--orange); border: 2.5px solid var(--orange); border-radius: 12px; font-weight: 600; }
 .nav-item.nav-action:hover { background: rgba(242,103,34,.10); color: var(--orange); }
 
 /* Log time: optional "date & time worked" (whole-hour range, ET). */
