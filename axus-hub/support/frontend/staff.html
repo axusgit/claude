@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css?v=76" />
-  <link rel="stylesheet" href="/static/staff.css?v=121" />
+  <link rel="stylesheet" href="/static/staff.css?v=122" />
 </head>
 <body>
   <!-- ===================== LOGIN ===================== -->
@@ -361,6 +361,15 @@
                   <div class="time-row">
                     <input type="number" id="time-hours" step="0.25" min="0" placeholder="Hours" required />
                     <button type="submit" class="btn btn-primary">Log</button>
+                  </div>
+                  <label class="time-when-toggle"><input type="checkbox" id="time-when" /> Enter date &amp; time worked</label>
+                  <div id="time-when-fields" class="time-when hidden">
+                    <input type="date" id="time-date" />
+                    <div class="time-range">
+                      <select id="time-start" aria-label="From"></select>
+                      <span class="muted">to</span>
+                      <select id="time-end" aria-label="To"></select>
+                    </div>
                   </div>
                   <input type="text" id="time-notes" placeholder="What did you do?" />
                 </form>
@@ -715,6 +724,6 @@
   <div id="toast" class="toast hidden"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <script src="/static/confirm.js?v=1"></script>
-  <script src="/static/staff.js?v=139"></script>
+  <script src="/static/staff.js?v=140"></script>
 </body>
 </html>

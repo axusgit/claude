@@ -1485,7 +1485,7 @@ const Staff = (() => {
     const el = $("time-list");
     el.innerHTML = entries.length
       ? entries.slice().sort((a, b) => String(a.logged_at || "").localeCompare(String(b.logged_at || "")))
-          .map(e => `<div class="time-item"><span><span class="time-hours">${e.hours}h</span> ${esc(e.notes || "")}</span><span class="time-meta"><span class="cell-muted">${esc(userMap[e.user_id] || "")}</span><span class="time-date">${esc(fmtDate(e.logged_at))}</span></span></div>`).join("")
+          .map(e => `<div class="time-item"><span><span class="time-hours">${e.hours}h</span> ${esc(e.notes || "")}</span><span class="time-meta"><span class="cell-muted">${esc(userMap[e.user_id] || "")}</span><span class="time-date">${esc(e.work_end ? fmtWorkRange(e.logged_at, e.work_end) : fmtDate(e.logged_at))}</span></span></div>`).join("")
       : `<div class="muted">No time logged.</div>`;
     // total hours worked on this ticket (staff-only)
     const total = Math.round(entries.reduce((s, e) => s + (e.hours || 0), 0) * 100) / 100;
@@ -1891,8 +1891,41 @@ const Staff = (() => {
       $("sig-modal").classList.add("hidden"); toast("Signature saved");
     } catch (e) { toast(e.message); }
   }
-  async function logTime(hours, notes) {
-    await api(`/api/tickets/${current.id}/time`, { method: "POST", body: { hours, notes: notes || null } });
+  // "Dec 12 · 1–2 PM" / "Dec 12 · 11 AM–1 PM" for an entry logged as a work range (ET).
+  function fmtWorkRange(startS, endS) {
+    const z = s => { let iso = String(s); if (/T\d{2}:\d{2}/.test(iso) && !/([zZ]|[+-]\d{2}:?\d{2})$/.test(iso)) iso += "Z"; return new Date(iso); };
+    const a = z(startS), b = z(endS); if (isNaN(a) || isNaN(b)) return fmtDate(startS);
+    const ET = { timeZone: "America/New_York" };
+    const day = a.toLocaleDateString("en-US", { ...ET, month: "short", day: "numeric" });
+    const hr = d => d.toLocaleTimeString("en-US", { ...ET, hour: "numeric" });   // "1 PM"
+    const ha = hr(a), hb = hr(b), sa = ha.slice(-2), sb = hb.slice(-2);
+    return `${day} · ${sa === sb ? ha.slice(0, -3) : ha}–${hb}`;
+  }
+  const hourLabel = h => { h %= 24; return `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`; };
+  function etNow() {   // {date:"YYYY-MM-DD", hour:0-23} in Eastern
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map(x => [x.type, x.value]));
+    return { date: `${p.year}-${p.month}-${p.day}`, hour: parseInt(p.hour, 10) };
+  }
+  function initTimeWhen() {
+    const n = etNow();
+    $("time-start").innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${hourLabel(h)}</option>`).join("");
+    $("time-end").innerHTML = Array.from({ length: 24 }, (_, i) => `<option value="${i + 1}">${hourLabel(i + 1)}</option>`).join("");
+    $("time-date").value = n.date; $("time-date").max = n.date;
+    $("time-start").value = String(Math.max(0, n.hour - 1)); $("time-end").value = String(Math.max(1, n.hour));
+    syncTimeWhen();
+  }
+  function syncTimeWhen() {
+    const on = $("time-when").checked;
+    $("time-when-fields").classList.toggle("hidden", !on);
+    $("time-hours").required = !on; $("time-hours").readOnly = on;
+    if (on) {
+      const s = +$("time-start").value, e = +$("time-end").value;
+      $("time-hours").value = e > s ? e - s : "";
+    }
+  }
+  async function logTime(hours, notes, when) {
+    const body = when ? { notes: notes || null, ...when } : { hours, notes: notes || null };
+    await api(`/api/tickets/${current.id}/time`, { method: "POST", body });
     current = await api(`/api/tickets/${current.id}`);
     $("p-hours").textContent = (current.total_hours || 0) + " h";
     $("p-type").textContent = current.ticket_type === "sow" ? "SOW / Project" : "Standard";
@@ -2932,11 +2965,23 @@ This can't be undone.`)) return;
         $("reply-files").value = ""; renderReplyFiles();
       } catch (err) { toast("Couldn't post: " + err.message); }
     };
+    initTimeWhen();
+    $("time-when").onchange = () => { if ($("time-when").checked) initTimeWhen(); else { $("time-hours").value = ""; syncTimeWhen(); } };
+    $("time-start").onchange = $("time-end").onchange = syncTimeWhen;
     $("time-form").onsubmit = async e => {
-      e.preventDefault(); const h = parseFloat($("time-hours").value); if (!h) return;
+      e.preventDefault();
       const notes = $("time-notes").value.trim();
-      $("time-hours").value = ""; $("time-notes").value = "";
-      try { await logTime(h, notes); } catch (err) { toast(err.message); }
+      let when = null, h = 0;
+      if ($("time-when").checked) {
+        const s = parseInt($("time-start").value, 10), en = parseInt($("time-end").value, 10), d = $("time-date").value;
+        if (!d) { toast("Pick the date the work happened"); return; }
+        if (!(en > s)) { toast("End time must be after start time"); return; }
+        when = { work_date: d, start_hour: s, end_hour: en };
+      } else { h = parseFloat($("time-hours").value); if (!h) return; }
+      try {
+        await logTime(h, notes, when);
+        $("time-notes").value = ""; $("time-when").checked = false; $("time-hours").value = ""; syncTimeWhen();
+      } catch (err) { toast(err.message); }
     };
     $("attach-input").onchange = async e => {
       const f = e.target.files[0]; if (!f) return;

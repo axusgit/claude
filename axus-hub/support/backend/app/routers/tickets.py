@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, B
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from typing import List, Optional
-from datetime import datetime, timezone, date
+from datetime import datetime, timezone, date, timedelta
+from zoneinfo import ZoneInfo
 from uuid import uuid4
 import os
 import random
@@ -20,6 +21,13 @@ from pydantic import BaseModel
 router = APIRouter(prefix="/api/tickets", tags=["tickets"])
 
 STANDARD_HOUR_LIMIT = 8.0
+_ET = ZoneInfo("America/New_York")   # time-entry ranges are entered in Eastern
+
+
+def _hr(h: int) -> str:
+    """Whole hour 0-24 -> '12 AM', '1 PM', ... (24 = midnight)."""
+    h %= 24
+    return f"{h % 12 or 12} {'AM' if h < 12 else 'PM'}"
 
 
 def _validate_origin(origin: Optional[str]) -> None:
@@ -117,8 +125,14 @@ class TicketUpdate(BaseModel):
 
 
 class TimeEntryIn(BaseModel):
-    hours: float
+    hours: Optional[float] = None
     notes: Optional[str] = None
+    # Optional "when the work happened": a date plus a whole-hour range in US
+    # Eastern (start 0-23, end 1-24, e.g. 13 -> 14 = 1-2 PM). When given, hours
+    # is derived from the range; when omitted the entry is stamped "now".
+    work_date: Optional[date] = None
+    start_hour: Optional[int] = None
+    end_hour: Optional[int] = None
 
 
 class TimeEntryOut(BaseModel):
@@ -126,6 +140,7 @@ class TimeEntryOut(BaseModel):
     hours: float
     notes: Optional[str]
     logged_at: datetime
+    work_end: Optional[datetime] = None
     user_id: int
 
     class Config:
@@ -571,12 +586,28 @@ def log_time(
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
 
-    entry = TimeEntry(ticket_id=ticket_id, user_id=current_user.id, **data.model_dump())
+    entry = TimeEntry(ticket_id=ticket_id, user_id=current_user.id, notes=data.notes)
+    when = ""
+    if data.work_date is not None:
+        s, e = data.start_hour, data.end_hour
+        if s is None or e is None or not (0 <= s <= 23 and 1 <= e <= 24 and e > s):
+            raise HTTPException(status_code=400, detail="Enter a valid time range in whole hours (end after start).")
+        start = datetime.combine(data.work_date, datetime.min.time(), tzinfo=_ET) + timedelta(hours=s)
+        end = datetime.combine(data.work_date, datetime.min.time(), tzinfo=_ET) + timedelta(hours=e)
+        entry.hours = float(e - s)
+        entry.logged_at = start.astimezone(timezone.utc)
+        entry.work_end = end.astimezone(timezone.utc)
+        when = f" ({data.work_date.strftime('%b')} {data.work_date.day}, {_hr(s)}-{_hr(e)})"
+    else:
+        if not data.hours or data.hours <= 0:
+            raise HTTPException(status_code=400, detail="Hours must be greater than 0.")
+        entry.hours = data.hours
     db.add(entry)
+    hrs = entry.hours if entry.hours % 1 else int(entry.hours)
 
     # Update total hours and auto-promote to SOW if over 8 hours
-    ticket.total_hours = (ticket.total_hours or 0) + data.hours
-    _log_activity(db, ticket_id, current_user.id, "time_logged", f"Logged {data.hours}h")
+    ticket.total_hours = (ticket.total_hours or 0) + entry.hours
+    _log_activity(db, ticket_id, current_user.id, "time_logged", f"Logged {hrs}h{when}")
     if ticket.total_hours >= STANDARD_HOUR_LIMIT and ticket.ticket_type == TicketType.standard:
         ticket.ticket_type = TicketType.sow
         _log_activity(db, ticket_id, None, "type_changed", "Promoted to SOW (over 8 hours)")

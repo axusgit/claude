@@ -162,6 +162,9 @@ class TimeEntry(Base):
     hours = Column(Float, nullable=False)
     notes = Column(Text)
     logged_at = Column(DateTime(timezone=True), server_default=func.now())
+    # Set only when staff enter the time worked as a range (whole hours, ET):
+    # logged_at is then the work START and work_end the work END.
+    work_end = Column(DateTime(timezone=True), nullable=True)
 
     ticket = relationship("Ticket", back_populates="time_entries")
     user = relationship("User", foreign_keys=[user_id])
