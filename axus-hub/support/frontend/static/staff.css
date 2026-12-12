@@ -576,15 +576,8 @@ html[data-theme="dark"] .login-logo { filter: none; }
 .ai-ask-input textarea { flex: 1; resize: vertical; min-height: 44px; }
 #ai-rewrite-desc { margin-top: 6px; }
 
-/* Business detail header: Edit button sits right-aligned on the title row. */
+/* Business detail header: Edit button right-aligned on the title row, same
+   orange primary style as New Business / New User. */
 .cd-head h2 { margin: 0; }
-.btn-edit {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 7px;
-  padding: 8px 14px; font-size: 13.5px; border-radius: 9px; white-space: nowrap;
-  background: var(--surface-2); color: var(--text);
-  border: 1px solid var(--border);
-}
-.btn-edit svg { color: var(--orange); flex-shrink: 0; }
-.btn-edit:hover { border-color: var(--orange); color: var(--orange); background: rgba(242,101,34,.08); }
-.btn-edit:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
-@media (max-width: 640px) { .cd-head { flex-wrap: wrap; } .btn-edit span { display: none; } .btn-edit { padding: 8px 10px; } }
+.cd-head { flex-wrap: wrap; }
+.cd-edit { margin-left: auto; white-space: nowrap; }
