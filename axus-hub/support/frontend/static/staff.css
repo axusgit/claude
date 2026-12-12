@@ -582,11 +582,10 @@ html[data-theme="dark"] .login-logo { filter: none; }
 .cd-head { flex-wrap: wrap; }
 .cd-edit { margin-left: auto; white-space: nowrap; }
 
-/* New Ticket sidebar tab: permanent green background (every state). */
+/* New Ticket sidebar tab: orange outlined rectangle, no fill (every state). */
 .nav-item.nav-action,
-.nav-item.nav-action:hover,
-.nav-item.nav-action.active { background: #22c55e; color: #fff; font-weight: 600; }
-.nav-item.nav-action:hover { background: #16a34a; }
+.nav-item.nav-action.active { background: transparent; color: var(--orange); border: 1.5px solid var(--orange); border-radius: 6px; font-weight: 600; }
+.nav-item.nav-action:hover { background: rgba(242,103,34,.10); color: var(--orange); }
 
 /* Log time: optional "date & time worked" (whole-hour range, ET). */
 .time-when-toggle { display: flex; align-items: center; gap: 7px; margin-top: 9px; font-size: 12.5px; color: var(--text-soft); cursor: pointer; user-select: none; }
