@@ -581,3 +581,9 @@ html[data-theme="dark"] .login-logo { filter: none; }
 .cd-head h2 { margin: 0; }
 .cd-head { flex-wrap: wrap; }
 .cd-edit { margin-left: auto; white-space: nowrap; }
+
+/* New Ticket sidebar tab: permanent green background (every state). */
+.nav-item.nav-action,
+.nav-item.nav-action:hover,
+.nav-item.nav-action.active { background: #16a34a; color: #fff; font-weight: 600; }
+.nav-item.nav-action:hover { background: #15803d; }
