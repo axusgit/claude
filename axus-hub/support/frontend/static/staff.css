@@ -585,5 +585,5 @@ html[data-theme="dark"] .login-logo { filter: none; }
 /* New Ticket sidebar tab: permanent green background (every state). */
 .nav-item.nav-action,
 .nav-item.nav-action:hover,
-.nav-item.nav-action.active { background: #16a34a; color: #fff; font-weight: 600; }
-.nav-item.nav-action:hover { background: #15803d; }
+.nav-item.nav-action.active { background: #22c55e; color: #fff; font-weight: 600; }
+.nav-item.nav-action:hover { background: #16a34a; }
