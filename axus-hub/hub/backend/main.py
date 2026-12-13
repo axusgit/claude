@@ -30,7 +30,6 @@ INTERNAL_PORT = os.getenv("INTERNAL_PORT", "8443")
 # (served on :8443); non-internal apps are client-facing (:443).
 APP_CATALOG = [
     {"key": "support", "name": "Service Desk", "desc": "Tickets, service desk & customer portal", "group": "app-support", "icon": "🎫", "internal": False, "host": "service.axustechnologies.com", "staff_path": "/staff"},
-    {"key": "insights", "name": "Insights", "desc": "Meraki monitoring, IPAM & reliability", "group": "app-insights", "icon": "📊", "internal": False, "url": "https://ain.axustechnologies.com/auth?sso=1", "health": "https://ain.axustechnologies.com/"},
     {"key": "rmm", "name": "RMM", "desc": "Remote monitoring & management", "group": "app-rmm", "icon": "🖥️", "internal": True},
     {"key": "accounting", "name": "Accounting & Tax System", "desc": "Billing, invoicing & financials", "group": "app-accounting", "icon": "💰", "internal": False, "url": "https://aats.axustechnologies.com"},
     {"key": "esign", "name": "eSign", "desc": "E-signatures, agreements & quotes", "group": "app-aesign", "icon": "✍️", "internal": False, "url": "https://aesign.axustechnologies.com"},
@@ -86,7 +85,7 @@ def _apps_for(identity: Identity):
             # desk at /staff vs the customer portal at /). Staff/admins get the
             # staff path; clients get the default (portal) root.
             path = "" if is_client else a.get("staff_path", "")
-            # Apps hosted outside *.hub (e.g. Insights at ain.axustechnologies.com)
+            # Apps hosted outside *.hub (e.g. eSign at aesign.axustechnologies.com)
             # can pin an explicit URL; others are derived from the key + domain.
             host = a.get("host") or f"{a['key']}.{PLATFORM_DOMAIN}"
             url = "#" if a.get("coming_soon") else (a.get("url") or f"https://{host}{port}{path}")

@@ -48,3 +48,7 @@ auto-push-all.log
 oncall-archive/
 # Axus Syslog out-of-production archive — contains .env secrets, NEVER commit
 syslog-archive/
+# Axus Insights decommissioned archive: contains .env secrets, Meraki API keys, DB dump with password hashes. NEVER commit
+insights-archive/
+# Old axus-hub (pre-10/15 resize) retired archive: contains .env secrets. NEVER commit
+old-hub-archive/

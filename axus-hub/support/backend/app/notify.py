@@ -536,10 +536,15 @@ def notify_participant_added(ticket_id: int, user_id: int, by_user_id=None):
 
 TICKET_RECEIVED_MSG = ("Thank you for initiating a case with Axus Technologies. Our team will "
                        "promptly review the case and provide you with a timely response.")
+# Used instead when an Axus staff member opened the case on the client's behalf: the
+# client didn't initiate it, so don't thank them for doing so.
+TICKET_OPENED_FOR_YOU_MSG = ("Axus Technologies has opened a case for you. The details are above, "
+                             "and we will keep you updated on this case.")
 
 
 def notify_ticket_received(ticket_id: int):
-    """Email the client who opened a ticket a branded 'received' acknowledgement."""
+    """Email the client reporter a branded acknowledgement: 'received' when they opened the
+    case themselves, 'opened for you' when Axus staff opened it on their behalf."""
     if not _participants_enabled():
         return
     db = SessionLocal()
@@ -552,15 +557,19 @@ def notify_ticket_received(ticket_id: int):
             return  # only client reporters get the acknowledgement
         if client_blocked(u.email):
             return  # pre-production guard
+        creator = db.query(User).filter(User.id == t.created_by_id).first() if t.created_by_id else None
+        staff_opened = bool(creator and creator.id != u.id and _v(creator.role) in ("admin", "technician"))
+        msg = TICKET_OPENED_FOR_YOU_MSG if staff_opened else TICKET_RECEIVED_MSG
+        word = "Case opened" if staff_opened else "Ticket received"
         link = _portal_url()
-        subject = f"[{t.reference}] Ticket received · {_biz(t)} · {t.title}"
+        subject = f"[{t.reference}] {word} · {_biz(t)} · {t.title}"
         text = (NO_REPLY_NOTICE_TEXT + link + "\n\n"
-                + f"Hi {u.full_name or 'there'},\n\n{TICKET_RECEIVED_MSG}\n\n"
-                f"Ticket {t.reference} — {t.title}\n"
+                + f"Ticket {t.reference} — {t.title}\n"
                 + (f"\nDescription:\n{(t.description or '').strip()}\n" if (t.description or '').strip() else "")
+                + f"\nHi {_first_name(u.full_name)},\n\n{msg}\n"
                 + (f"\nView it: {link}\n" if link else "")
                 + f"\n{DEFAULT_SIGNOFF}\n")
-        html = _participant_html(u.full_name, TICKET_RECEIVED_MSG, "", t, link, note="", signoff=DEFAULT_SIGNOFF)
+        html = _participant_html(u.full_name, msg, "", t, link, note="", signoff=DEFAULT_SIGNOFF)
         mailer.send_email([u.email], subject, text, html)
     except Exception as e:
         print(f"[notify] ticket_received failed: {e}", flush=True)
