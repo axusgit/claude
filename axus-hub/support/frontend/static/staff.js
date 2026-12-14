@@ -1989,8 +1989,8 @@ const Staff = (() => {
   }
   function initTimeWhen() {
     const n = etNow();
-    $("time-start").innerHTML = quarterOpts(0, 23.75).join("");
-    $("time-end").innerHTML = quarterOpts(0.25, 24).join("");
+    $("time-start").innerHTML = quarterOpts(0, 23.75);
+    $("time-end").innerHTML = quarterOpts(0.25, 24);
     $("time-date").value = n.date; $("time-date").max = n.date;
     $("time-start").value = String(Math.max(0, n.hour - 1)); $("time-end").value = String(Math.max(1, n.hour));
     syncTimeWhen();
