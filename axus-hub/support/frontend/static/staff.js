@@ -425,6 +425,12 @@ const Staff = (() => {
     const h = (tb ? tb.offsetHeight : 0) + (strip ? strip.offsetHeight : 0);
     if (h) document.documentElement.style.setProperty("--top-h", h + "px");
   }
+  // Track the sticky ticket header's height so the pinned Ticket Users card sits just below it.
+  (() => {
+    const dt = document.querySelector("#detail-view .detail-top");
+    if (!dt || !window.ResizeObserver) return;
+    new ResizeObserver(() => document.documentElement.style.setProperty("--dt-h", dt.offsetHeight + "px")).observe(dt);
+  })();
   function syncChrome() { setTopH(); fitVisibleScroller(); }
   window.addEventListener("resize", syncChrome);
   window.addEventListener("load", syncChrome);
