@@ -1485,7 +1485,7 @@ const Staff = (() => {
     const el = $("time-list");
     el.innerHTML = entries.length
       ? entries.slice().sort((a, b) => String(a.logged_at || "").localeCompare(String(b.logged_at || "")))
-          .map(e => `<div class="time-item"><span><span class="time-hours${isAfterHours(e) ? " after-hours" : ""}"${isAfterHours(e) ? ' title="Outside 8 AM–5 PM ET business hours"' : ""}>${e.hours}h</span> ${esc(e.notes || "")}</span><span class="time-meta"><span class="cell-muted">${esc(userMap[e.user_id] || "")}</span><span class="time-date">${esc(e.work_end ? fmtWorkRange(e.logged_at, e.work_end) : fmtDate(e.logged_at))}</span></span></div>`).join("")
+          .map(e => `<div class="time-item"><span><span class="time-hours ${isAfterHours(e) ? "after-hours" : "reg-hours"}"${isAfterHours(e) ? ' title="Outside 8 AM–5 PM ET business hours"' : ""}>${e.hours}h</span> ${esc(e.notes || "")}</span><span class="time-meta"><span class="cell-muted">${esc(userMap[e.user_id] || "")}</span><span class="time-date">${esc(e.work_end ? fmtWorkRange(e.logged_at, e.work_end) : fmtDate(e.logged_at))}</span></span></div>`).join("")
       : `<div class="muted">No time logged.</div>`;
     // total hours worked on this ticket (staff-only)
     const total = Math.round(entries.reduce((s, e) => s + (e.hours || 0), 0) * 100) / 100;
