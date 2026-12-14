@@ -1485,28 +1485,76 @@ const Staff = (() => {
     const el = $("time-list");
     el.innerHTML = entries.length
       ? entries.slice().sort((a, b) => String(a.logged_at || "").localeCompare(String(b.logged_at || "")))
-          .map(e => { const canEdit = me.role === "admin" || e.user_id === me.id; return `<div class="time-item"><span class="time-main"><span class="time-hours ${isAfterHours(e) ? "after-hours" : "reg-hours"}"${isAfterHours(e) ? ' title="Outside 8 AM–5 PM ET business hours"' : ""}>${e.hours}h</span> <span class="time-notes" data-tid="${e.id}">${esc(e.notes || "")}</span>${canEdit ? ` <a class="time-note-edit" data-tid="${e.id}">${e.notes ? "Edit" : "+ Add note"}</a>` : ""}</span><span class="time-meta"><span class="cell-muted">${esc(userMap[e.user_id] || "")}</span><span class="time-date">${esc(e.work_end ? fmtWorkRange(e.logged_at, e.work_end) : fmtDate(e.logged_at))}</span></span></div>`; }).join("")
+          .map(e => { const canEdit = me.role === "admin" || e.user_id === me.id; return `<div class="time-item" data-tid="${e.id}"><span class="time-main"><span class="time-hours ${isAfterHours(e) ? "after-hours" : "reg-hours"}"${isAfterHours(e) ? ' title="Outside 8 AM–5 PM ET business hours"' : ""}>${e.hours}h</span> <span class="time-notes" data-tid="${e.id}">${esc(e.notes || "")}</span>${canEdit ? ` <a class="time-note-edit" data-tid="${e.id}">Edit</a>` : ""}</span><span class="time-meta"><span class="cell-muted">${esc(userMap[e.user_id] || "")}</span><span class="time-date">${esc(e.work_end ? fmtWorkRange(e.logged_at, e.work_end) : fmtDate(e.logged_at))}</span></span></div>`; }).join("")
       : `<div class="muted">No time logged.</div>`;
-    el.querySelectorAll(".time-note-edit").forEach(a => a.onclick = () => editTimeNotes(id, a.dataset.tid, entries));
+    el.querySelectorAll(".time-note-edit").forEach(a => a.onclick = () => editTimeEntry(id, a.dataset.tid, entries));
     // total hours worked on this ticket (staff-only)
     const total = Math.round(entries.reduce((s, e) => s + (e.hours || 0), 0) * 100) / 100;
     $("lt-total").textContent = total ? `· ${total} h total` : "";
   }
 
-  function editTimeNotes(ticketId, tid, entries) {
-    const span = document.querySelector(`.time-notes[data-tid="${tid}"]`);
-    if (!span || span.querySelector("textarea")) return;
-    const entry = entries.find(x => String(x.id) === String(tid)) || {};
-    const link = document.querySelector(`.time-note-edit[data-tid="${tid}"]`); if (link) link.classList.add("hidden");
-    span.innerHTML = `<textarea class="edit-area" rows="2" placeholder="What was done?"></textarea>
-      <div class="edit-actions"><button class="btn btn-ghost edit-cancel">Cancel</button><button class="btn btn-primary edit-save">Save</button></div>`;
-    span.classList.add("editing");
-    const ta = span.querySelector("textarea"); ta.value = entry.notes || ""; ta.focus();
-    span.querySelector(".edit-cancel").onclick = () => loadTime(ticketId);
-    span.querySelector(".edit-save").onclick = async () => {
-      try { await api(`/api/tickets/${ticketId}/time/${tid}`, { method: "PUT", body: { notes: ta.value.trim() } });
-        await Promise.all([loadTime(ticketId), loadActivity(ticketId)]); toast("Time notes updated"); }
-      catch (e) { toast(e.message); }
+  // 15-minute <option>s between from..to (hours, e.g. 13.25 = 1:15 PM)
+  const quarterOpts = (from, to) => Array.from({ length: Math.round((to - from) * 4) + 1 }, (_, i) => from + i / 4)
+    .map(h => `<option value="${h}">${hourLabel(h)}</option>`).join("");
+  // ET {date, hour(fraction)} for a stored timestamp, rounded to 15 min
+  function etParts(s) {
+    let iso = String(s || ""); if (/T\d{2}:\d{2}/.test(iso) && !/([zZ]|[+-]\d{2}:?\d{2})$/.test(iso)) iso += "Z";
+    const d = new Date(iso); if (isNaN(d)) return null;
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map(x => [x.type, x.value]));
+    return { date: `${p.year}-${p.month}-${p.day}`, hour: Math.round((+p.hour + +p.minute / 60) * 4) / 4 };
+  }
+
+  function editTimeEntry(ticketId, tid, entries) {
+    const item = document.querySelector(`.time-item[data-tid="${tid}"]`);
+    if (!item || item.querySelector(".te-edit")) return;
+    const e = entries.find(x => String(x.id) === String(tid)) || {};
+    const ranged = !!e.work_end;
+    const a = etParts(e.logged_at), b = ranged ? etParts(e.work_end) : null;
+    item.classList.add("editing");
+    item.innerHTML = `<div class="te-edit">
+      <label class="time-when-toggle"><input type="checkbox" class="te-when" ${ranged ? "checked" : ""}/> Date &amp; time worked</label>
+      <div class="te-when-fields time-when ${ranged ? "" : "hidden"}">
+        <input type="date" class="te-date" />
+        <div class="time-range"><select class="te-start" aria-label="From">${quarterOpts(0, 23.75)}</select><span class="muted">to</span><select class="te-end" aria-label="To">${quarterOpts(0.25, 24)}</select></div>
+      </div>
+      <input type="number" class="te-hours" step="0.25" min="0.25" placeholder="Hours" />
+      <textarea class="edit-area te-notes" rows="2" placeholder="What did you do?"></textarea>
+      <div class="edit-actions"><button class="btn btn-ghost edit-cancel">Cancel</button><button class="btn btn-primary edit-save">Save</button></div>
+    </div>`;
+    const q = c => item.querySelector(c);
+    const today = etNow().date;
+    q(".te-date").max = today;
+    q(".te-date").value = (a && a.date) || today;
+    if (ranged && a && b) { q(".te-start").value = String(a.hour); q(".te-end").value = String(b.hour === 0 ? 24 : b.hour); }
+    else { const endH = a ? Math.min(24, Math.max(0.25, a.hour)) : 17; q(".te-end").value = String(endH); q(".te-start").value = String(Math.max(0, endH - (e.hours || 1))); }
+    q(".te-hours").value = e.hours || "";
+    q(".te-notes").value = e.notes || "";
+    const sync = () => {
+      const on = q(".te-when").checked;
+      q(".te-when-fields").classList.toggle("hidden", !on);
+      q(".te-hours").readOnly = on;
+      if (on) { const s = +q(".te-start").value, en = +q(".te-end").value; q(".te-hours").value = en > s ? en - s : ""; }
+    };
+    q(".te-when").onchange = q(".te-start").onchange = q(".te-end").onchange = sync; sync();
+    q(".edit-cancel").onclick = () => loadTime(ticketId);
+    q(".edit-save").onclick = async () => {
+      const body = { notes: q(".te-notes").value.trim() };
+      if (q(".te-when").checked) {
+        const s = parseFloat(q(".te-start").value), en = parseFloat(q(".te-end").value), d = q(".te-date").value;
+        if (!d) { toast("Pick the date the work happened"); return; }
+        if (!(en > s)) { toast("End time must be after start time"); return; }
+        Object.assign(body, { work_date: d, start_hour: s, end_hour: en });
+      } else {
+        const h = parseFloat(q(".te-hours").value);
+        if (!(h > 0)) { toast("Hours must be greater than 0"); return; }
+        body.hours = h;
+      }
+      try {
+        await api(`/api/tickets/${ticketId}/time/${tid}`, { method: "PUT", body });
+        current = await api(`/api/tickets/${ticketId}`);
+        $("p-hours").textContent = (current.total_hours || 0) + " h";
+        await Promise.all([loadTime(ticketId), loadActivity(ticketId)]); toast("Time entry updated");
+      } catch (err) { toast(err.message); }
     };
   }
 
@@ -1941,8 +1989,8 @@ const Staff = (() => {
   }
   function initTimeWhen() {
     const n = etNow();
-    $("time-start").innerHTML = Array.from({ length: 48 }, (_, i) => `<option value="${i / 2}">${hourLabel(i / 2)}</option>`).join("");
-    $("time-end").innerHTML = Array.from({ length: 48 }, (_, i) => `<option value="${(i + 1) / 2}">${hourLabel((i + 1) / 2)}</option>`).join("");
+    $("time-start").innerHTML = quarterOpts(0, 23.75).join("");
+    $("time-end").innerHTML = quarterOpts(0.25, 24).join("");
     $("time-date").value = n.date; $("time-date").max = n.date;
     $("time-start").value = String(Math.max(0, n.hour - 1)); $("time-end").value = String(Math.max(1, n.hour));
     syncTimeWhen();

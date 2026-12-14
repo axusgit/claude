@@ -25,7 +25,7 @@ _ET = ZoneInfo("America/New_York")   # time-entry ranges are entered in Eastern
 
 
 def _hr(h: float) -> str:
-    """Hour 0-24 in half-hour steps -> '12 AM', '1:30 PM', ... (24 = midnight)."""
+    """Hour 0-24 in 15-minute steps -> '12 AM', '1:15 PM', ... (24 = midnight)."""
     h %= 24
     hh, mm = int(h), int(round((h - int(h)) * 60))
     return f"{hh % 12 or 12}{f':{mm:02d}' if mm else ''} {'AM' if hh < 12 else 'PM'}"
@@ -132,7 +132,7 @@ class TimeEntryIn(BaseModel):
     # Eastern (start 0-23, end 1-24, e.g. 13 -> 14 = 1-2 PM). When given, hours
     # is derived from the range; when omitted the entry is stamped "now".
     work_date: Optional[date] = None
-    start_hour: Optional[float] = None   # half-hour steps, e.g. 13.5 = 1:30 PM
+    start_hour: Optional[float] = None   # 15-minute steps, e.g. 13.25 = 1:15 PM
     end_hour: Optional[float] = None
 
 
@@ -576,6 +576,27 @@ def convert_to_project(ticket_id: int, db: Session = Depends(get_db),
     return ticket
 
 
+def _work_range(work_date, s, e):
+    """Validate an Eastern work range in 15-minute steps -> (hours, start_utc, end_utc, label)."""
+    if (s is None or e is None or not (0 <= s < 24 and 0 < e <= 24 and e > s)
+            or (s * 4) % 1 or (e * 4) % 1):
+        raise HTTPException(status_code=400, detail="Enter a valid time range in 15-minute steps (end after start).")
+    day0 = datetime.combine(work_date, datetime.min.time(), tzinfo=_ET)
+    start, end = day0 + timedelta(hours=s), day0 + timedelta(hours=e)
+    label = f" ({work_date.strftime('%b')} {work_date.day}, {_hr(s)}-{_hr(e)})"
+    return float(e - s), start.astimezone(timezone.utc), end.astimezone(timezone.utc), label
+
+
+def _valid_hours(h):
+    if not h or h <= 0:
+        raise HTTPException(status_code=400, detail="Hours must be greater than 0.")
+    return float(h)
+
+
+def _fmt_h(h):
+    return h if h % 1 else int(h)
+
+
 @router.post("/{ticket_id}/time", response_model=TimeEntryOut)
 def log_time(
     ticket_id: int,
@@ -590,20 +611,9 @@ def log_time(
     entry = TimeEntry(ticket_id=ticket_id, user_id=current_user.id, notes=data.notes)
     when = ""
     if data.work_date is not None:
-        s, e = data.start_hour, data.end_hour
-        if (s is None or e is None or not (0 <= s <= 23.5 and 0.5 <= e <= 24 and e > s)
-                or (s * 2) % 1 or (e * 2) % 1):
-            raise HTTPException(status_code=400, detail="Enter a valid time range in half-hour steps (end after start).")
-        start = datetime.combine(data.work_date, datetime.min.time(), tzinfo=_ET) + timedelta(hours=s)
-        end = datetime.combine(data.work_date, datetime.min.time(), tzinfo=_ET) + timedelta(hours=e)
-        entry.hours = float(e - s)
-        entry.logged_at = start.astimezone(timezone.utc)
-        entry.work_end = end.astimezone(timezone.utc)
-        when = f" ({data.work_date.strftime('%b')} {data.work_date.day}, {_hr(s)}-{_hr(e)})"
+        entry.hours, entry.logged_at, entry.work_end, when = _work_range(data.work_date, data.start_hour, data.end_hour)
     else:
-        if not data.hours or data.hours <= 0:
-            raise HTTPException(status_code=400, detail="Hours must be greater than 0.")
-        entry.hours = data.hours
+        entry.hours = _valid_hours(data.hours)
     db.add(entry)
     hrs = entry.hours if entry.hours % 1 else int(entry.hours)
 
@@ -624,21 +634,40 @@ def get_time_entries(ticket_id: int, db: Session = Depends(get_db), _=Depends(ge
     return db.query(TimeEntry).filter(TimeEntry.ticket_id == ticket_id).all()
 
 
-class TimeNotesIn(BaseModel):
-    notes: Optional[str] = None
-
-
 @router.put("/{ticket_id}/time/{entry_id}", response_model=TimeEntryOut)
-def edit_time_notes(ticket_id: int, entry_id: int, data: TimeNotesIn,
+def edit_time_entry(ticket_id: int, entry_id: int, data: TimeEntryIn,
                     db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    """Add or edit the notes on a time entry (author or admin)."""
+    """Edit a time entry (author or admin). Fields sent are changed:
+    notes; work_date+start_hour+end_hour (sets a time range); or hours alone
+    (plain duration, clears any range). Ticket total hours follow the change."""
     entry = db.query(TimeEntry).filter(TimeEntry.id == entry_id, TimeEntry.ticket_id == ticket_id).first()
     if not entry:
         raise HTTPException(status_code=404, detail="Time entry not found")
     if entry.user_id != current_user.id and current_user.role != "admin":
         raise HTTPException(status_code=403, detail="You can only edit your own time entries")
-    entry.notes = (data.notes or "").strip() or None
-    _log_activity(db, ticket_id, current_user.id, "time_notes_edited", "Time entry notes updated")
+    ticket = db.query(Ticket).filter(Ticket.id == ticket_id).first()
+    sent = data.model_fields_set
+    changes = []
+    old_hours = entry.hours or 0
+    if data.work_date is not None:
+        entry.hours, entry.logged_at, entry.work_end, when = _work_range(data.work_date, data.start_hour, data.end_hour)
+        changes.append(f"time{when}")
+    elif "hours" in sent:
+        entry.hours = _valid_hours(data.hours)
+        entry.work_end = None
+    if entry.hours != old_hours:
+        changes.append(f"{_fmt_h(old_hours)}h -> {_fmt_h(entry.hours)}h")
+        ticket.total_hours = max(0.0, (ticket.total_hours or 0) - old_hours + entry.hours)
+        if ticket.total_hours >= STANDARD_HOUR_LIMIT and ticket.ticket_type == TicketType.standard:
+            ticket.ticket_type = TicketType.sow
+            _log_activity(db, ticket_id, None, "type_changed", "Promoted to SOW (over 8 hours)")
+    if "notes" in sent:
+        new_notes = (data.notes or "").strip() or None
+        if new_notes != entry.notes:
+            entry.notes = new_notes
+            changes.append("notes")
+    if changes:
+        _log_activity(db, ticket_id, current_user.id, "time_edited", "Time entry updated: " + ", ".join(changes))
     db.commit()
     db.refresh(entry)
     return entry
