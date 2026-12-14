@@ -1500,9 +1500,6 @@ const Staff = (() => {
           .map(e => { const canEdit = me.role === "admin" || e.user_id === me.id; return `<div class="time-item" data-tid="${e.id}"><span class="time-main"><span class="time-hours ${isAfterHours(e) ? "after-hours" : "reg-hours"}"${isAfterHours(e) ? ' title="Outside 8 AM–5 PM ET business hours"' : ""}>${e.hours}h</span> <span class="time-notes" data-tid="${e.id}">${esc(e.notes || "")}</span>${canEdit ? ` <a class="time-note-edit" data-tid="${e.id}">Edit</a>` : ""}</span><span class="time-meta"><span class="cell-muted">${esc(userMap[e.user_id] || "")}</span><span class="time-date">${esc(e.work_end ? fmtWorkRange(e.logged_at, e.work_end) : fmtDate(e.logged_at))}</span></span></div>`; }).join("")
       : `<div class="muted">No time logged.</div>`;
     el.querySelectorAll(".time-note-edit").forEach(a => a.onclick = () => editTimeEntry(id, a.dataset.tid, entries));
-    // total hours worked on this ticket (staff-only)
-    const total = Math.round(entries.reduce((s, e) => s + (e.hours || 0), 0) * 100) / 100;
-    $("lt-total").textContent = total ? `· ${total} h total` : "";
   }
 
   // 15-minute <option>s between from..to (hours, e.g. 13.25 = 1:15 PM)
