@@ -214,6 +214,12 @@ html[data-theme="dark"] .msg.internal .msg-bubble { background: rgba(64,130,255,
   border-radius: 8px; display: flex; justify-content: space-between; gap: 8px; }
 .time-hours { font-weight: 700; color: var(--orange); }
 .time-hours.reg-hours { color: #16a34a; }
+.time-main { flex: 1; min-width: 0; }
+.time-note-edit { cursor: pointer; font-size: 11px; font-weight: 600; color: var(--muted); margin-left: 4px; opacity: 0; transition: opacity .15s; }
+.time-item:hover .time-note-edit, .time-note-edit.always { opacity: 1; }
+.time-note-edit:hover { color: var(--orange); }
+.time-notes.editing { display: block; margin-top: 6px; }
+.time-notes.editing textarea { width: 100%; }
 .time-hours.after-hours { color: #dc2626; }
 .time-meta { display: flex; flex-direction: column; align-items: flex-end; text-align: right; flex-shrink: 0; }
 .time-date { font-size: 11px; color: var(--muted, #8a8f98); white-space: nowrap; }

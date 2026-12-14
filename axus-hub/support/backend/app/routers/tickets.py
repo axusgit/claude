@@ -622,6 +622,26 @@ def get_time_entries(ticket_id: int, db: Session = Depends(get_db), _=Depends(ge
     return db.query(TimeEntry).filter(TimeEntry.ticket_id == ticket_id).all()
 
 
+class TimeNotesIn(BaseModel):
+    notes: Optional[str] = None
+
+
+@router.put("/{ticket_id}/time/{entry_id}", response_model=TimeEntryOut)
+def edit_time_notes(ticket_id: int, entry_id: int, data: TimeNotesIn,
+                    db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Add or edit the notes on a time entry (author or admin)."""
+    entry = db.query(TimeEntry).filter(TimeEntry.id == entry_id, TimeEntry.ticket_id == ticket_id).first()
+    if not entry:
+        raise HTTPException(status_code=404, detail="Time entry not found")
+    if entry.user_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="You can only edit your own time entries")
+    entry.notes = (data.notes or "").strip() or None
+    _log_activity(db, ticket_id, current_user.id, "time_notes_edited", "Time entry notes updated")
+    db.commit()
+    db.refresh(entry)
+    return entry
+
+
 @router.post("/{ticket_id}/comments")
 def add_comment(
     ticket_id: int,

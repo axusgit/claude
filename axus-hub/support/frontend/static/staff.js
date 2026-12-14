@@ -1485,11 +1485,29 @@ const Staff = (() => {
     const el = $("time-list");
     el.innerHTML = entries.length
       ? entries.slice().sort((a, b) => String(a.logged_at || "").localeCompare(String(b.logged_at || "")))
-          .map(e => `<div class="time-item"><span><span class="time-hours ${isAfterHours(e) ? "after-hours" : "reg-hours"}"${isAfterHours(e) ? ' title="Outside 8 AM–5 PM ET business hours"' : ""}>${e.hours}h</span> ${esc(e.notes || "")}</span><span class="time-meta"><span class="cell-muted">${esc(userMap[e.user_id] || "")}</span><span class="time-date">${esc(e.work_end ? fmtWorkRange(e.logged_at, e.work_end) : fmtDate(e.logged_at))}</span></span></div>`).join("")
+          .map(e => { const canEdit = me.role === "admin" || e.user_id === me.id; return `<div class="time-item"><span class="time-main"><span class="time-hours ${isAfterHours(e) ? "after-hours" : "reg-hours"}"${isAfterHours(e) ? ' title="Outside 8 AM–5 PM ET business hours"' : ""}>${e.hours}h</span> <span class="time-notes" data-tid="${e.id}">${esc(e.notes || "")}</span>${canEdit ? ` <a class="time-note-edit" data-tid="${e.id}">${e.notes ? "Edit" : "+ Add note"}</a>` : ""}</span><span class="time-meta"><span class="cell-muted">${esc(userMap[e.user_id] || "")}</span><span class="time-date">${esc(e.work_end ? fmtWorkRange(e.logged_at, e.work_end) : fmtDate(e.logged_at))}</span></span></div>`; }).join("")
       : `<div class="muted">No time logged.</div>`;
+    el.querySelectorAll(".time-note-edit").forEach(a => a.onclick = () => editTimeNotes(id, a.dataset.tid, entries));
     // total hours worked on this ticket (staff-only)
     const total = Math.round(entries.reduce((s, e) => s + (e.hours || 0), 0) * 100) / 100;
     $("lt-total").textContent = total ? `· ${total} h total` : "";
+  }
+
+  function editTimeNotes(ticketId, tid, entries) {
+    const span = document.querySelector(`.time-notes[data-tid="${tid}"]`);
+    if (!span || span.querySelector("textarea")) return;
+    const entry = entries.find(x => String(x.id) === String(tid)) || {};
+    const link = document.querySelector(`.time-note-edit[data-tid="${tid}"]`); if (link) link.classList.add("hidden");
+    span.innerHTML = `<textarea class="edit-area" rows="2" placeholder="What was done?"></textarea>
+      <div class="edit-actions"><button class="btn btn-ghost edit-cancel">Cancel</button><button class="btn btn-primary edit-save">Save</button></div>`;
+    span.classList.add("editing");
+    const ta = span.querySelector("textarea"); ta.value = entry.notes || ""; ta.focus();
+    span.querySelector(".edit-cancel").onclick = () => loadTime(ticketId);
+    span.querySelector(".edit-save").onclick = async () => {
+      try { await api(`/api/tickets/${ticketId}/time/${tid}`, { method: "PUT", body: { notes: ta.value.trim() } });
+        await Promise.all([loadTime(ticketId), loadActivity(ticketId)]); toast("Time notes updated"); }
+      catch (e) { toast(e.message); }
+    };
   }
 
   async function loadAttachments(id) {
