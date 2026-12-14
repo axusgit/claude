@@ -28,7 +28,7 @@ def _hr(h: float) -> str:
     """Hour 0-24 in 15-minute steps -> '12 AM', '1:15 PM', ... (24 = midnight)."""
     h %= 24
     hh, mm = int(h), int(round((h - int(h)) * 60))
-    return f"{hh % 12 or 12}{f':{mm:02d}' if mm else ''} {'AM' if hh < 12 else 'PM'}"
+    return f"{hh % 12 or 12}:{mm:02d} {'AM' if hh < 12 else 'PM'}"
 
 
 def _validate_origin(origin: Optional[str]) -> None:

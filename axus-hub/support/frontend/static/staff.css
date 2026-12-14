@@ -214,6 +214,9 @@ html[data-theme="dark"] .msg.internal .msg-bubble { background: rgba(64,130,255,
   border-radius: 8px; display: flex; justify-content: space-between; gap: 8px; }
 .time-hours { font-weight: 700; color: var(--orange); }
 .time-hours.reg-hours { color: #16a34a; }
+.time-summary { display: flex; gap: 14px; font-size: 12.5px; padding: 2px 2px 4px; color: var(--muted); }
+.time-summary .ts-reg b { color: #16a34a; }
+.time-summary .ts-after b { color: #dc2626; }
 .time-main { flex: 1; min-width: 0; }
 .time-note-edit { cursor: pointer; font-size: 11px; font-weight: 600; color: var(--muted); margin-left: 4px; opacity: 0; transition: opacity .15s; }
 .time-item:hover .time-note-edit, .time-note-edit.always { opacity: 1; }

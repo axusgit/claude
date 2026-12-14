@@ -1483,8 +1483,14 @@ const Staff = (() => {
   async function loadTime(id) {
     const entries = await api(`/api/tickets/${id}/time`);
     const el = $("time-list");
+    const ts = x => { let iso = String(x || ""); if (/T\d{2}:\d{2}/.test(iso) && !/([zZ]|[+-]\d{2}:?\d{2})$/.test(iso)) iso += "Z"; return new Date(iso).getTime() || 0; };
+    const r2 = n => Math.round(n * 100) / 100;
+    const afterH = r2(entries.filter(isAfterHours).reduce((s, e) => s + (e.hours || 0), 0));
+    const regH = r2(entries.reduce((s, e) => s + (e.hours || 0), 0) - afterH);
+    const summary = entries.length
+      ? `<div class="time-summary"><span class="ts-reg">Regular: <b>${regH} h</b></span><span class="ts-after">After hours: <b>${afterH} h</b></span></div>` : "";
     el.innerHTML = entries.length
-      ? entries.slice().sort((a, b) => String(a.logged_at || "").localeCompare(String(b.logged_at || "")))
+      ? summary + entries.slice().sort((a, b) => ts(b.logged_at) - ts(a.logged_at))   // newest on top
           .map(e => { const canEdit = me.role === "admin" || e.user_id === me.id; return `<div class="time-item" data-tid="${e.id}"><span class="time-main"><span class="time-hours ${isAfterHours(e) ? "after-hours" : "reg-hours"}"${isAfterHours(e) ? ' title="Outside 8 AM–5 PM ET business hours"' : ""}>${e.hours}h</span> <span class="time-notes" data-tid="${e.id}">${esc(e.notes || "")}</span>${canEdit ? ` <a class="time-note-edit" data-tid="${e.id}">Edit</a>` : ""}</span><span class="time-meta"><span class="cell-muted">${esc(userMap[e.user_id] || "")}</span><span class="time-date">${esc(e.work_end ? fmtWorkRange(e.logged_at, e.work_end) : fmtDate(e.logged_at))}</span></span></div>`; }).join("")
       : `<div class="muted">No time logged.</div>`;
     el.querySelectorAll(".time-note-edit").forEach(a => a.onclick = () => editTimeEntry(id, a.dataset.tid, entries));
@@ -1978,11 +1984,11 @@ const Staff = (() => {
     const a = z(startS), b = z(endS); if (isNaN(a) || isNaN(b)) return fmtDate(startS);
     const ET = { timeZone: "America/New_York" };
     const day = a.toLocaleDateString("en-US", { ...ET, month: "short", day: "numeric" });
-    const hr = d => d.toLocaleTimeString("en-US", { ...ET, hour: "numeric", minute: "2-digit" }).replace(":00", "");   // "1 PM" / "1:30 PM"
+    const hr = d => d.toLocaleTimeString("en-US", { ...ET, hour: "numeric", minute: "2-digit" });   // "1:00 PM" / "1:30 PM"
     const ha = hr(a), hb = hr(b), sa = ha.slice(-2), sb = hb.slice(-2);
     return `${day} · ${sa === sb ? ha.slice(0, -3) : ha}–${hb}`;
   }
-  const hourLabel = h => { h %= 24; const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return `${hh % 12 || 12}${mm ? ":" + String(mm).padStart(2, "0") : ""} ${hh < 12 ? "AM" : "PM"}`; };
+  const hourLabel = h => { h %= 24; const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return `${hh % 12 || 12}:${String(mm).padStart(2, "0")} ${hh < 12 ? "AM" : "PM"}`; };
   function etNow() {   // {date:"YYYY-MM-DD", hour:0-23} in Eastern
     const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map(x => [x.type, x.value]));
     return { date: `${p.year}-${p.month}-${p.day}`, hour: parseInt(p.hour, 10) };
