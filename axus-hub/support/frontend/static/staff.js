@@ -1485,7 +1485,7 @@ const Staff = (() => {
     const el = $("time-list");
     el.innerHTML = entries.length
       ? entries.slice().sort((a, b) => String(a.logged_at || "").localeCompare(String(b.logged_at || "")))
-          .map(e => `<div class="time-item"><span><span class="time-hours">${e.hours}h</span> ${esc(e.notes || "")}</span><span class="time-meta"><span class="cell-muted">${esc(userMap[e.user_id] || "")}</span><span class="time-date">${esc(e.work_end ? fmtWorkRange(e.logged_at, e.work_end) : fmtDate(e.logged_at))}</span></span></div>`).join("")
+          .map(e => `<div class="time-item"><span><span class="time-hours${isAfterHours(e) ? " after-hours" : ""}"${isAfterHours(e) ? ' title="Outside 8 AM–5 PM ET business hours"' : ""}>${e.hours}h</span> ${esc(e.notes || "")}</span><span class="time-meta"><span class="cell-muted">${esc(userMap[e.user_id] || "")}</span><span class="time-date">${esc(e.work_end ? fmtWorkRange(e.logged_at, e.work_end) : fmtDate(e.logged_at))}</span></span></div>`).join("")
       : `<div class="muted">No time logged.</div>`;
     // total hours worked on this ticket (staff-only)
     const total = Math.round(entries.reduce((s, e) => s + (e.hours || 0), 0) * 100) / 100;
@@ -1892,6 +1892,21 @@ const Staff = (() => {
     } catch (e) { toast(e.message); }
   }
   // "Dec 12 · 1–2 PM" / "Dec 12 · 11 AM–1 PM" for an entry logged as a work range (ET).
+  // Time entry falls outside business hours (8 AM–5 PM ET, Mon–Fri)?
+  // Ranged entries use logged_at..work_end; plain entries use (logged_at − hours)..logged_at.
+  function isAfterHours(e) {
+    const z = s => { let iso = String(s || ""); if (/T\d{2}:\d{2}/.test(iso) && !/([zZ]|[+-]\d{2}:?\d{2})$/.test(iso)) iso += "Z"; return new Date(iso); };
+    let a, b;
+    if (e.work_end) { a = z(e.logged_at); b = z(e.work_end); }
+    else { b = z(e.logged_at); a = new Date(b.getTime() - (e.hours || 0) * 3600e3); }
+    if (isNaN(a) || isNaN(b)) return false;
+    const et = d => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(d).map(x => [x.type, x.value])); return { wd: p.weekday, m: (+p.hour) * 60 + (+p.minute) }; };
+    const sa = et(a), sb = et(b);
+    if (["Sat", "Sun"].includes(sa.wd) || ["Sat", "Sun"].includes(sb.wd)) return true;
+    if (b - a > 9 * 3600e3) return true;
+    if (sa.m < 8 * 60 || sb.m > 17 * 60) return true;
+    return sb.m < sa.m;   // wrapped past midnight
+  }
   function fmtWorkRange(startS, endS) {
     const z = s => { let iso = String(s); if (/T\d{2}:\d{2}/.test(iso) && !/([zZ]|[+-]\d{2}:?\d{2})$/.test(iso)) iso += "Z"; return new Date(iso); };
     const a = z(startS), b = z(endS); if (isNaN(a) || isNaN(b)) return fmtDate(startS);
