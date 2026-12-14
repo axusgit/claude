@@ -24,10 +24,11 @@ STANDARD_HOUR_LIMIT = 8.0
 _ET = ZoneInfo("America/New_York")   # time-entry ranges are entered in Eastern
 
 
-def _hr(h: int) -> str:
-    """Whole hour 0-24 -> '12 AM', '1 PM', ... (24 = midnight)."""
+def _hr(h: float) -> str:
+    """Hour 0-24 in half-hour steps -> '12 AM', '1:30 PM', ... (24 = midnight)."""
     h %= 24
-    return f"{h % 12 or 12} {'AM' if h < 12 else 'PM'}"
+    hh, mm = int(h), int(round((h - int(h)) * 60))
+    return f"{hh % 12 or 12}{f':{mm:02d}' if mm else ''} {'AM' if hh < 12 else 'PM'}"
 
 
 def _validate_origin(origin: Optional[str]) -> None:
@@ -131,8 +132,8 @@ class TimeEntryIn(BaseModel):
     # Eastern (start 0-23, end 1-24, e.g. 13 -> 14 = 1-2 PM). When given, hours
     # is derived from the range; when omitted the entry is stamped "now".
     work_date: Optional[date] = None
-    start_hour: Optional[int] = None
-    end_hour: Optional[int] = None
+    start_hour: Optional[float] = None   # half-hour steps, e.g. 13.5 = 1:30 PM
+    end_hour: Optional[float] = None
 
 
 class TimeEntryOut(BaseModel):
@@ -590,8 +591,9 @@ def log_time(
     when = ""
     if data.work_date is not None:
         s, e = data.start_hour, data.end_hour
-        if s is None or e is None or not (0 <= s <= 23 and 1 <= e <= 24 and e > s):
-            raise HTTPException(status_code=400, detail="Enter a valid time range in whole hours (end after start).")
+        if (s is None or e is None or not (0 <= s <= 23.5 and 0.5 <= e <= 24 and e > s)
+                or (s * 2) % 1 or (e * 2) % 1):
+            raise HTTPException(status_code=400, detail="Enter a valid time range in half-hour steps (end after start).")
         start = datetime.combine(data.work_date, datetime.min.time(), tzinfo=_ET) + timedelta(hours=s)
         end = datetime.combine(data.work_date, datetime.min.time(), tzinfo=_ET) + timedelta(hours=e)
         entry.hours = float(e - s)

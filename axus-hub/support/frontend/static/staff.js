@@ -1930,19 +1930,19 @@ const Staff = (() => {
     const a = z(startS), b = z(endS); if (isNaN(a) || isNaN(b)) return fmtDate(startS);
     const ET = { timeZone: "America/New_York" };
     const day = a.toLocaleDateString("en-US", { ...ET, month: "short", day: "numeric" });
-    const hr = d => d.toLocaleTimeString("en-US", { ...ET, hour: "numeric" });   // "1 PM"
+    const hr = d => d.toLocaleTimeString("en-US", { ...ET, hour: "numeric", minute: "2-digit" }).replace(":00", "");   // "1 PM" / "1:30 PM"
     const ha = hr(a), hb = hr(b), sa = ha.slice(-2), sb = hb.slice(-2);
     return `${day} · ${sa === sb ? ha.slice(0, -3) : ha}–${hb}`;
   }
-  const hourLabel = h => { h %= 24; return `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`; };
+  const hourLabel = h => { h %= 24; const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return `${hh % 12 || 12}${mm ? ":" + String(mm).padStart(2, "0") : ""} ${hh < 12 ? "AM" : "PM"}`; };
   function etNow() {   // {date:"YYYY-MM-DD", hour:0-23} in Eastern
     const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map(x => [x.type, x.value]));
     return { date: `${p.year}-${p.month}-${p.day}`, hour: parseInt(p.hour, 10) };
   }
   function initTimeWhen() {
     const n = etNow();
-    $("time-start").innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${hourLabel(h)}</option>`).join("");
-    $("time-end").innerHTML = Array.from({ length: 24 }, (_, i) => `<option value="${i + 1}">${hourLabel(i + 1)}</option>`).join("");
+    $("time-start").innerHTML = Array.from({ length: 48 }, (_, i) => `<option value="${i / 2}">${hourLabel(i / 2)}</option>`).join("");
+    $("time-end").innerHTML = Array.from({ length: 48 }, (_, i) => `<option value="${(i + 1) / 2}">${hourLabel((i + 1) / 2)}</option>`).join("");
     $("time-date").value = n.date; $("time-date").max = n.date;
     $("time-start").value = String(Math.max(0, n.hour - 1)); $("time-end").value = String(Math.max(1, n.hour));
     syncTimeWhen();
@@ -3006,7 +3006,7 @@ This can't be undone.`)) return;
       const notes = $("time-notes").value.trim();
       let when = null, h = 0;
       if ($("time-when").checked) {
-        const s = parseInt($("time-start").value, 10), en = parseInt($("time-end").value, 10), d = $("time-date").value;
+        const s = parseFloat($("time-start").value), en = parseFloat($("time-end").value), d = $("time-date").value;
         if (!d) { toast("Pick the date the work happened"); return; }
         if (!(en > s)) { toast("End time must be after start time"); return; }
         when = { work_date: d, start_hour: s, end_hour: en };
