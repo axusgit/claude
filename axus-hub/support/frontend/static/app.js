@@ -472,7 +472,7 @@ const App = (() => {
     thread.innerHTML = items.map(it => {
       if (it.kind === "note") {
         const c = it.data;
-        const mine = me && c.author_id === me.id;
+        const mine = !!c.mine;
         const who = mine ? "You" : "Axus Support";
         const atts = (byComment[c.id] || []).map(attachLine).join("");
         return `<div class="msg ${mine ? "me" : "them"}">
@@ -485,7 +485,7 @@ const App = (() => {
         </div>`;
       }
       const f = it.data;
-      const mine = me && f.uploaded_by_id === me.id;
+      const mine = !!f.mine;
       const who = mine ? "You" : "Axus Support";
       return `<div class="msg ${mine ? "me" : "them"} msg-file">
         <div class="msg-avatar">📎</div>

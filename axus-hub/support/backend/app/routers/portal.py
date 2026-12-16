@@ -28,6 +28,43 @@ from app.routers.tickets import (
 )
 from app.models.ticket_watcher import TicketWatcher
 
+# Clients must never learn which Axus staff member works a case. Internal user ids
+# (assignee, creator, comment author, uploader, contact/board/project links) are
+# stripped from every portal response; "mine" tells the UI which items are the
+# caller's own instead of exposing the author id.
+_PORTAL_TICKET_EXCLUDE = {"assigned_to_id", "created_by_id", "reporter_user_id",
+                          "contact_id", "board_id", "project_id"}
+
+
+class PortalCommentOut(BaseModel):
+    id: int
+    ticket_id: int
+    body: str
+    mine: bool
+    created_at: datetime
+
+
+class PortalAttachmentOut(BaseModel):
+    id: int
+    ticket_id: int
+    comment_id: Optional[int]
+    filename: str
+    content_type: Optional[str]
+    size: int
+    mine: bool
+    created_at: datetime
+
+
+def _portal_comment(c, user) -> PortalCommentOut:
+    return PortalCommentOut(id=c.id, ticket_id=c.ticket_id, body=c.body,
+                            mine=(c.author_id == user.id), created_at=c.created_at)
+
+
+def _portal_attachment(a, user) -> PortalAttachmentOut:
+    return PortalAttachmentOut(id=a.id, ticket_id=a.ticket_id, comment_id=a.comment_id,
+                               filename=a.filename, content_type=a.content_type, size=a.size,
+                               mine=(a.uploaded_by_id == user.id), created_at=a.created_at)
+
 router = APIRouter(prefix="/api/portal", tags=["portal"])
 
 # File types customers may attach to a ticket. Enforced server-side (the client
@@ -312,7 +349,8 @@ def whoami(user: User = Depends(require_client_user), db: Session = Depends(get_
     }
 
 
-@router.get("/tickets", response_model=List[TicketOut])
+@router.get("/tickets", response_model=List[TicketOut],
+            response_model_exclude={"__all__": _PORTAL_TICKET_EXCLUDE})
 def my_tickets(
     status: Optional[str] = None,
     db: Session = Depends(get_db),
@@ -331,7 +369,7 @@ def my_tickets(
     return q.order_by(Ticket.created_at.desc()).all()
 
 
-@router.post("/tickets", response_model=TicketOut)
+@router.post("/tickets", response_model=TicketOut, response_model_exclude=_PORTAL_TICKET_EXCLUDE)
 def submit_ticket(
     data: PortalTicketIn,
     background: BackgroundTasks,
@@ -375,21 +413,22 @@ def submit_ticket(
     return ticket
 
 
-@router.get("/tickets/{ticket_id}", response_model=TicketOut)
+@router.get("/tickets/{ticket_id}", response_model=TicketOut, response_model_exclude=_PORTAL_TICKET_EXCLUDE)
 def view_ticket(ticket_id: int, db: Session = Depends(get_db), user: User = Depends(require_client_user)):
     return _owned_ticket(db, ticket_id, user)
 
 
-@router.get("/tickets/{ticket_id}/comments", response_model=List[CommentOut])
+@router.get("/tickets/{ticket_id}/comments", response_model=List[PortalCommentOut])
 def ticket_comments(ticket_id: int, db: Session = Depends(get_db), user: User = Depends(require_client_user)):
     _owned_ticket(db, ticket_id, user)
     # Clients only ever see public replies, never internal staff notes.
-    return (
+    rows = (
         db.query(TicketComment)
         .filter(TicketComment.ticket_id == ticket_id, TicketComment.is_internal == False)  # noqa: E712
         .order_by(TicketComment.created_at)
         .all()
     )
+    return [_portal_comment(c, user) for c in rows]
 
 
 @router.post("/tickets/{ticket_id}/comments")
@@ -480,6 +519,8 @@ def list_participants(ticket_id: int, db: Session = Depends(get_db), user: User 
             out.append(_participant(r, True))
     for u in (db.query(User).join(TicketWatcher, TicketWatcher.user_id == User.id)
               .filter(TicketWatcher.ticket_id == ticket_id).order_by(User.full_name).all()):
+        if u.role != UserRole.client:
+            continue   # Axus staff on a ticket are never shown to the client
         out.append(_participant(u, False))
     return out
 
@@ -553,18 +594,19 @@ def remove_participant(ticket_id: int, user_id: int, db: Session = Depends(get_d
     return {"status": "removed", "user_id": user_id}
 
 
-@router.get("/tickets/{ticket_id}/attachments", response_model=List[AttachmentOut])
+@router.get("/tickets/{ticket_id}/attachments", response_model=List[PortalAttachmentOut])
 def list_attachments(ticket_id: int, db: Session = Depends(get_db), user: User = Depends(require_client_user)):
     _owned_ticket(db, ticket_id, user)
-    return (
+    rows = (
         db.query(Attachment)
         .filter(Attachment.ticket_id == ticket_id)
         .order_by(Attachment.created_at)
         .all()
     )
+    return [_portal_attachment(a, user) for a in rows]
 
 
-@router.post("/tickets/{ticket_id}/attachments", response_model=AttachmentOut)
+@router.post("/tickets/{ticket_id}/attachments", response_model=PortalAttachmentOut)
 def upload_attachment(
     ticket_id: int,
     file: UploadFile = File(...),
@@ -611,7 +653,7 @@ def upload_attachment(
     _log_activity(db, ticket_id, user.id, "attachment_added", f"Client attached {original}")
     db.commit()
     db.refresh(attachment)
-    return attachment
+    return _portal_attachment(attachment, user)
 
 
 @router.get("/tickets/{ticket_id}/attachments/{attachment_id}")
