@@ -55,6 +55,18 @@ class PortalAttachmentOut(BaseModel):
     created_at: datetime
 
 
+def _client_visible_attachments(db, ticket_id):
+    """Attachments a client may see: everything EXCEPT files posted on an internal
+    (staff-only) note. Those are private to Axus, same as the note itself."""
+    internal_ids = (db.query(TicketComment.id)
+                    .filter(TicketComment.ticket_id == ticket_id,
+                            TicketComment.is_internal == True))  # noqa: E712
+    return (db.query(Attachment)
+            .filter(Attachment.ticket_id == ticket_id,
+                    or_(Attachment.comment_id.is_(None),
+                        ~Attachment.comment_id.in_(internal_ids))))
+
+
 def _portal_comment(c, user) -> PortalCommentOut:
     return PortalCommentOut(id=c.id, ticket_id=c.ticket_id, body=c.body,
                             mine=(c.author_id == user.id), created_at=c.created_at)
@@ -597,12 +609,7 @@ def remove_participant(ticket_id: int, user_id: int, db: Session = Depends(get_d
 @router.get("/tickets/{ticket_id}/attachments", response_model=List[PortalAttachmentOut])
 def list_attachments(ticket_id: int, db: Session = Depends(get_db), user: User = Depends(require_client_user)):
     _owned_ticket(db, ticket_id, user)
-    rows = (
-        db.query(Attachment)
-        .filter(Attachment.ticket_id == ticket_id)
-        .order_by(Attachment.created_at)
-        .all()
-    )
+    rows = _client_visible_attachments(db, ticket_id).order_by(Attachment.created_at).all()
     return [_portal_attachment(a, user) for a in rows]
 
 
@@ -660,11 +667,11 @@ def upload_attachment(
 def download_attachment(ticket_id: int, attachment_id: int, db: Session = Depends(get_db), user: User = Depends(require_client_user)):
     _owned_ticket(db, ticket_id, user)
     attachment = (
-        db.query(Attachment)
-        .filter(Attachment.id == attachment_id, Attachment.ticket_id == ticket_id)
+        _client_visible_attachments(db, ticket_id)
+        .filter(Attachment.id == attachment_id)
         .first()
     )
-    if not attachment:
+    if not attachment:   # internal-note files 404 exactly like a missing file
         raise HTTPException(status_code=404, detail="Attachment not found")
     path = os.path.join(UPLOAD_DIR, attachment.stored_name)
     if not os.path.exists(path):
