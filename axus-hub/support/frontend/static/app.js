@@ -6,7 +6,7 @@ const App = (() => {
   let me = null;            // { id, full_name, role }
   let currentTicket = null; // id of open ticket
   let currentClosed = false; // whether the open ticket is closed (read-only for clients)
-  const PRIO_LABEL = { low: "Low", medium: "Normal", high: "High", critical: "Critical" };
+  const PRIO_LABEL = { question: "Question", low: "Low", medium: "Normal", high: "High", critical: "Critical" };
   const prioLabel = p => PRIO_LABEL[p] || (p || "");
   // Plain-language meaning of each priority, shown as a tooltip on the badge.
   const PRIO_MEANING = {
@@ -14,8 +14,9 @@ const App = (() => {
     high: "High — significant impact to your operations; prioritized ahead of routine work.",
     medium: "Normal — a standard request handled in the normal course of business (the default priority).",
     low: "Low — a minor or non-urgent request scheduled after higher-priority work.",
+    question: "Question — a general question or how-to request, not a problem; no service impact.",
   };
-  const PRIO_ORDER = ["low", "medium", "high", "critical"];   // ascending
+  const PRIO_ORDER = ["question", "low", "medium", "high", "critical"];   // ascending
   // Populate the escalate dropdown with ONLY priorities higher than the current one
   // (clients can raise, never lower). Hidden when closed or already at the top.
   function fillRaisePriority(t) {

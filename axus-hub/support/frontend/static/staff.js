@@ -254,13 +254,14 @@ const Staff = (() => {
     return map;
   };
   const cap = s => (s || "").replace("_", " ").replace(/\b\w/g, c => c.toUpperCase());
-  const PRIO_LABEL = { low: "Low", medium: "Normal", high: "High", critical: "Critical" };
+  const PRIO_LABEL = { question: "Question", low: "Low", medium: "Normal", high: "High", critical: "Critical" };
   const prioLabel = p => PRIO_LABEL[p] || cap(p);
   const PRIO_MEANING = {
     critical: "Critical — a service or system is down or severely impacted; needs immediate attention.",
     high: "High — significant business impact; prioritized ahead of routine work.",
     medium: "Normal — a standard request handled in the normal course of business (the default priority).",
     low: "Low — a minor or non-urgent request scheduled after higher-priority work.",
+    question: "Question — a general question or how-to request, not a problem; no service impact.",
   };
   const statusLabel = s => cap(s);
   // Format a scheduled value ("YYYY-MM-DD" or "...THH:MM") without a timezone shift.
@@ -988,7 +989,7 @@ const Staff = (() => {
   }
   const statCard = (n, label, cls) => `<div class="stat-card ${cls}"><div class="stat-num">${n}</div><div class="stat-label">${label}</div></div>`;
 
-  const _PRIO_RANK = { urgent: 4, high: 3, normal: 2, low: 1 };
+  const _PRIO_RANK = { critical: 5, high: 4, medium: 3, low: 2, question: 1 };
   const _STATUS_RANK = { open: 1, in_progress: 2, waiting: 3, on_hold: 4, scheduled: 5, resolved: 6, closed: 7 };
   function queueVal(t, key) {
     switch (key) {

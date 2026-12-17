@@ -34,6 +34,7 @@ def status_label(s) -> str:
 
 
 class TicketPriority(str, enum.Enum):
+    question = "question"   # a general question, below low
     low = "low"
     medium = "medium"
     high = "high"
@@ -69,7 +70,7 @@ TICKET_ORIGINS = {
 # Display labels for priority. The stored value "medium" is shown as "Normal"
 # everywhere (UI + emails). "low" is kept so legacy rows still render, but it is no
 # longer offered as a choice when creating or changing a ticket.
-PRIORITY_LABELS = {"low": "Low", "medium": "Normal", "high": "High", "critical": "Critical"}
+PRIORITY_LABELS = {"question": "Question", "low": "Low", "medium": "Normal", "high": "High", "critical": "Critical"}
 
 
 def priority_label(p) -> str:

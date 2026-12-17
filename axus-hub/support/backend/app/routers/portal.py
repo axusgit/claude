@@ -410,7 +410,7 @@ class PortalPriorityIn(BaseModel):
 
 
 # Clients may ESCALATE (raise) a ticket's priority, never lower it.
-_PRIORITY_RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+_PRIORITY_RANK = {"question": -1, "low": 0, "medium": 1, "high": 2, "critical": 3}
 
 
 def _prio_str(p) -> str:
