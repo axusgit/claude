@@ -547,6 +547,8 @@
       <form id="pu-form">
         <label>Full name<input type="text" id="pu-name" required /></label>
         <label>Email<input type="email" id="pu-email" required /></label>
+        <label class="show-hidden-toggle" style="gap:8px;margin:2px 0 4px"><input type="checkbox" id="pu-invite" checked /> Email a portal invite</label>
+        <p class="muted" style="margin:0 0 6px;font-size:12px;line-height:1.4">Sends a welcome email with a sign-in link (valid 7 days, single use).</p>
         <div id="pu-error" class="form-error"></div>
         <div class="modal-actions"><button type="button" class="btn btn-ghost" id="pu-cancel">Cancel</button><button type="submit" class="btn btn-primary">Create user</button></div>
       </form>
@@ -607,6 +609,10 @@
           <label class="show-hidden-toggle" style="gap:8px"><input type="checkbox" id="uf-multi" /> Multi-user account</label>
           <p class="muted" style="margin:4px 0 0;font-size:12px;line-height:1.4">Shared login used by several people — requires “Work Requested By” on tickets.</p>
         </div>
+        <div id="uf-invite-wrap">
+          <label class="show-hidden-toggle" style="gap:8px;margin:2px 0 4px"><input type="checkbox" id="uf-invite" /> Email a portal invite</label>
+          <p class="muted" style="margin:0 0 6px;font-size:12px;line-height:1.4">Sends a welcome email with a sign-in link (valid 7 days, single use).</p>
+          </div>
         <div id="uf-error" class="form-error"></div>
         <div class="modal-actions"><button type="button" class="btn btn-ghost" id="uf-cancel">Cancel</button><button type="submit" class="btn btn-primary">Save</button></div>
       </form>
@@ -728,6 +734,6 @@
   <div id="toast" class="toast hidden"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <script src="/static/confirm.js?v=1"></script>
-  <script src="/static/staff.js?v=149"></script>
+  <script src="/static/staff.js?v=150"></script>
 </body>
 </html>

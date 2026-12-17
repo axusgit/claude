@@ -171,6 +171,17 @@ def update_user(user_id: int, data: UserUpdateIn, db: Session = Depends(get_db),
     return user
 
 
+@router.post("/{user_id}/invite")
+def invite_user(user_id: int, db: Session = Depends(get_db), _=Depends(require_admin)):
+    """Email a portal (client) user a welcome invite with a sign-in link."""
+    from app.routers.portal import send_portal_invite
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    send_portal_invite(db, user)
+    return {"ok": True, "email": user.email}
+
+
 @router.post("/{user_id}/hide", response_model=UserOut)
 def hide_user(user_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_admin)):
     """Park a user in the hidden holding business so it stays but doesn't show in

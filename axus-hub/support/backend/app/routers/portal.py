@@ -279,6 +279,82 @@ def _magic_link_html(name: str, link: str) -> str:
 </body></html>"""
 
 
+# ---------- staff-sent portal invite ----------
+INVITE_TTL_DAYS = int(os.getenv("PORTAL_INVITE_TTL_DAYS", "7"))
+
+
+def send_portal_invite(db: Session, user: User) -> str:
+    """Email a client user a welcome invite to the portal with a single-use sign-in
+    link valid for INVITE_TTL_DAYS. Called by staff (admin) actions only.
+    Returns "sent", or raises HTTPException with the reason it can't be sent."""
+    if not user.is_active:
+        raise HTTPException(status_code=400, detail="This user is inactive. Activate them first.")
+    if user.role != UserRole.client or user.client_id is None:
+        raise HTTPException(status_code=400,
+                            detail="Invites are for portal users linked to a business.")
+    from app import notify
+    if notify.client_blocked(user.email):
+        raise HTTPException(status_code=400,
+                            detail="Client emails are restricted to the test allow-list right now.")
+    if not mailer.is_configured():
+        raise HTTPException(status_code=503, detail="Email isn't configured on this server.")
+    raw = secrets.token_urlsafe(32)
+    db.add(PortalMagicToken(
+        user_id=user.id, token_hash=_hash_token(raw),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=INVITE_TTL_DAYS),
+    ))
+    db.commit()
+    link = f"{PORTAL_URL}?login={raw}"
+    name = user.full_name or "there"
+    days = f"{INVITE_TTL_DAYS} day" + ("" if INVITE_TTL_DAYS == 1 else "s")
+    body = (f"Hi {name},\n\n"
+            f"You've been given access to the Axus Service Desk portal, where you can open "
+            f"new support requests, add replies and files, and follow the status of your cases.\n\n"
+            f"Sign in here (this link works once and expires in {days}):\n{link}\n\n"
+            f"After that, go to {PORTAL_URL}, enter your email address ({user.email}), and we'll "
+            f"send you a sign-in link. No password is needed.\n\n"
+            f"Axus Technologies\n")
+    ok = mailer.send_email(user.email, "You're invited to the Axus Service Desk portal",
+                           body, _invite_html(name, user.email, link, days))
+    if ok is False:
+        raise HTTPException(status_code=502, detail="The invite email could not be sent. Try again.")
+    return "sent"
+
+
+def _invite_html(name: str, email: str, link: str, days: str) -> str:
+    import html as _h
+    n, e = _h.escape(name), _h.escape(email)
+    l = _h.escape(link, quote=True)
+    p = _h.escape(PORTAL_URL, quote=True)
+    return f"""\
+<!doctype html><html><body style="margin:0;padding:0;background:#f4f5f7;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;padding:32px 12px;">
+<tr><td align="center">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#1f2430;">
+    <tr><td style="padding:28px 32px 8px;">
+      <img src="{AXUS_LOGO_URL}" alt="Axus Technologies" height="34" style="height:34px;display:block;border:0;" />
+    </td></tr>
+    <tr><td style="padding:8px 32px 0;">
+      <h1 style="margin:12px 0 4px;font-size:19px;color:#1f2430;">You're invited to the Axus Service Desk portal</h1>
+      <p style="margin:12px 0 0;font-size:14px;line-height:1.55;color:#3a4150;">Hi {n},</p>
+      <p style="margin:10px 0 0;font-size:14px;line-height:1.55;color:#3a4150;">You've been given access to the Axus Service Desk portal. There you can open new support requests, add replies and files, and follow the status of your cases.</p>
+      <p style="margin:10px 0 22px;font-size:14px;line-height:1.55;color:#3a4150;">Use the button below to sign in. It works once and expires in {days}.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:8px;background:#f26722;">
+        <a href="{l}" style="display:inline-block;padding:12px 26px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">Sign in to the portal</a>
+      </td></tr></table>
+      <p style="margin:22px 0 0;font-size:13px;line-height:1.55;color:#3a4150;"><strong>Next time:</strong> go to <a href="{p}" style="color:#f26722;">{p}</a>, enter your email address ({e}), and we'll send you a sign-in link. No password is needed.</p>
+      <p style="margin:18px 0 0;font-size:12.5px;line-height:1.5;color:#6b7280;">If the button doesn't work, copy and paste this link into your browser:</p>
+      <p style="margin:6px 0 0;font-size:12.5px;line-height:1.5;word-break:break-all;"><a href="{l}" style="color:#f26722;">{l}</a></p>
+    </td></tr>
+    <tr><td style="padding:24px 32px 28px;border-top:1px solid #eef0f3;margin-top:20px;">
+      <p style="margin:16px 0 0;font-size:12px;color:#9aa1ac;">Axus Technologies &middot; Simplifying IT</p>
+    </td></tr>
+  </table>
+</td></tr>
+</table>
+</body></html>"""
+
+
 @router.post("/auth/verify")
 def magic_verify(data: MagicVerifyIn, db: Session = Depends(get_db)):
     """Redeem a magic link (single-use) and mint a 30-day portal session token."""

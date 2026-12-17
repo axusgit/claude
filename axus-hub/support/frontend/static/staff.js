@@ -2204,7 +2204,10 @@ const Staff = (() => {
         </div>
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
           ${perUser}
+          <span style="display:inline-flex;gap:6px">
+          <button class="btn btn-ghost btn-xs" data-invite="${u.id}" title="Email a welcome invite with a sign-in link">Send invite</button>
           <button class="btn btn-ghost btn-xs" data-set-pw="${u.id}" data-set-name="${esc(u.full_name)}" ${active ? "" : "disabled title='Enable password login first'"}>${setLbl}</button>
+          </span>
         </div>
       </div>`;
     }).join("");
@@ -2219,6 +2222,10 @@ const Staff = (() => {
           toast(cb.checked ? "Password login enabled" : "Password login disabled");
         } catch (err) { toast(err.message); cb.checked = !cb.checked; }
       };
+    });
+    // wire invite buttons
+    box.querySelectorAll("[data-invite]").forEach(btn => {
+      btn.onclick = () => sendPortalInvite(currentCustomer.id, btn.getAttribute("data-invite"), btn);
     });
     // wire set/reset password buttons
     box.querySelectorAll("[data-set-pw]").forEach(btn => {
@@ -2283,13 +2290,28 @@ const Staff = (() => {
   }
 
   async function addPortalUser() {
-    await api(`/api/clients/${currentCustomer.id}/portal-users`, {
+    const invite = $("pu-invite").checked;
+    const u = await api(`/api/clients/${currentCustomer.id}/portal-users`, {
       method: "POST",
       body: { full_name: $("pu-name").value.trim(), email: $("pu-email").value.trim() },
     });
     $("puser-modal").classList.add("hidden"); $("pu-form").reset();
     await openCustomer(currentCustomer.id);
-    toast("User created");
+    if (!invite) { toast("User created"); return; }
+    try {
+      await api(`/api/clients/${currentCustomer.id}/portal-users/${u.id}/invite`, { method: "POST" });
+      toast(`User created · invite emailed to ${u.email}`);
+    } catch (err) { toast(`User created, but the invite failed: ${err.message}`); }
+  }
+
+  // Email a portal user a welcome invite with a sign-in link.
+  async function sendPortalInvite(clientId, userId, btn) {
+    if (btn) btn.disabled = true;
+    try {
+      const r = await api(`/api/clients/${clientId}/portal-users/${userId}/invite`, { method: "POST" });
+      toast(`Invite emailed to ${r.email}`);
+    } catch (err) { toast(err.message); }
+    finally { if (btn) btn.disabled = false; }
   }
 
   /* ---------- Users ---------- */
@@ -2441,14 +2463,21 @@ This can't be undone.`)) return;
       $("uf-phone").value = u.phone || ""; $("uf-roleSel").value = u.role;
       $("uf-active").value = String(u.is_active); $("uf-client").value = u.client_id || "";
       $("uf-multi").checked = !!u.is_multi_user;
+      $("uf-invite").checked = false;
       userEditId = u.id;
     } else {
       $("user-modal-title").textContent = "New User";
       $("user-form").reset(); userEditId = null;
+      $("uf-invite").checked = true;
     }
+    syncInviteWrap();
     $("user-modal").classList.remove("hidden");
   }
   const closeUserModal = () => $("user-modal").classList.add("hidden");
+  // The portal invite option only applies to client (portal) users.
+  function syncInviteWrap() {
+    $("uf-invite-wrap").style.display = $("uf-roleSel").value === "client" ? "" : "none";
+  }
 
   async function saveUser() {
     const clientVal = $("uf-client").value;
@@ -2460,15 +2489,21 @@ This can't be undone.`)) return;
       client_id: clientVal ? parseInt(clientVal) : null,
       is_multi_user: $("uf-multi").checked,
     };
+    let saved;
     if (userEditId) {
-      await api(`/api/users/${userEditId}`, { method: "PUT", body: { ...base, is_active: $("uf-active").value === "true" } });
+      saved = await api(`/api/users/${userEditId}`, { method: "PUT", body: { ...base, is_active: $("uf-active").value === "true" } });
     } else {
-      await api("/api/users/", { method: "POST", body: base });
+      saved = await api("/api/users/", { method: "POST", body: base });
     }
+    const invite = base.role === "client" && $("uf-invite").checked;
     closeUserModal();
     await Promise.all([refreshUsers(), refreshClients(), loadCanned()]);
     renderUsers();
-    toast("User saved");
+    if (!invite) { toast("User saved"); return; }
+    try {
+      const r = await api(`/api/users/${saved.id}/invite`, { method: "POST" });
+      toast(`User saved · invite emailed to ${r.email}`);
+    } catch (err) { toast(`User saved, but the invite failed: ${err.message}`); }
   }
 
   /* ---------- New / Edit ticket modal ---------- */
@@ -2770,6 +2805,7 @@ This can't be undone.`)) return;
     bindSort("user-table", userSort, renderUsers);
     $("show-hidden").onchange = async () => { await refreshUsers(); renderUsers(); };
     $("new-user-btn").onclick = () => showUserModal(null);
+    $("uf-roleSel").addEventListener("change", syncInviteWrap);
     $("um-close").onclick = closeUserModal; $("uf-cancel").onclick = closeUserModal;
     $("user-form").onsubmit = async e => { e.preventDefault(); $("uf-error").textContent = ""; try { await saveUser(); } catch (err) { $("uf-error").textContent = err.message; } };
 

@@ -257,6 +257,16 @@ def set_business_password_login(client_id: int, data: ToggleIn,
     return client
 
 
+@router.post("/{client_id}/portal-users/{user_id}/invite")
+def invite_portal_user(client_id: int, user_id: int, db: Session = Depends(get_db),
+                       _=Depends(require_admin)):
+    """Email this user a welcome invite with a sign-in link (valid for days, single use)."""
+    from app.routers.portal import send_portal_invite
+    user = _get_portal_user(client_id, user_id, db)
+    send_portal_invite(db, user)
+    return {"ok": True, "email": user.email}
+
+
 @router.put("/{client_id}/portal-users/{user_id}/password-login", response_model=PortalUserOut)
 def set_user_password_login(client_id: int, user_id: int, data: ToggleIn,
                             db: Session = Depends(get_db), _=Depends(require_staff)):
