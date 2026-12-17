@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Building2, Check, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { companiesApi, contactsApi, type Company, type Contact } from "@/lib/api";
-import { Button, Card, Input, SortHeader } from "@/components/ui";
+import { Button, Card, Input, ScrollPane, SortHeader } from "@/components/ui";
 import { confirmDialog } from "@/lib/confirm";
 import { dirCmp, useSort } from "@/lib/sort";
 
@@ -181,7 +181,8 @@ export function CompaniesPage() {
             No companies match your search.
           </div>
         ) : (
-          <table className="w-full text-sm">
+          <ScrollPane>
+          <table className="sticky-head w-full text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
                 <SortHeader
@@ -247,6 +248,7 @@ export function CompaniesPage() {
               )}
             </tbody>
           </table>
+          </ScrollPane>
         )}
       </Card>
     </div>

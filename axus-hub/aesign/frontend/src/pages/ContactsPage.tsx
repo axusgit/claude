@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, FileDown, Pencil, Plus, Search, Trash2, Upload, Users, X } from "lucide-react";
 import { companiesApi, contactsApi, type Company, type Contact } from "@/lib/api";
-import { Button, Card, Input, SortHeader } from "@/components/ui";
+import { Button, Card, Input, ScrollPane, SortHeader } from "@/components/ui";
 import { confirmDialog } from "@/lib/confirm";
 import { dirCmp, useSort } from "@/lib/sort";
 
@@ -340,7 +340,8 @@ export function ContactsPage() {
         ) : filtered.length === 0 ? (
           <div className="p-12 text-center text-sm text-muted">No contacts match your search.</div>
         ) : (
-          <table className="w-full text-sm">
+          <ScrollPane>
+          <table className="sticky-head w-full text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
                 <SortHeader label="Name" active={sort === "name"} dir={dir} onClick={() => toggle("name")} />
@@ -430,6 +431,7 @@ export function ContactsPage() {
               )}
             </tbody>
           </table>
+          </ScrollPane>
         )}
       </Card>
     </div>
