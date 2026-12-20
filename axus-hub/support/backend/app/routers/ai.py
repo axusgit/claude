@@ -25,7 +25,7 @@ from app.auth import require_staff
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
-AI_MODEL = os.getenv("AI_MODEL", "gpt-4o-mini")
+AI_MODEL = os.getenv("AI_MODEL", "gpt-6-luna")
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 
 # NOTE: the app already appends a greeting ("Hi <name>,") and a sign-off
@@ -81,8 +81,9 @@ def _chat_raw(messages: list, max_tokens: int = 700, temperature: float = 0.4) -
             headers={"Authorization": f"Bearer {OPENAI_API_KEY}"},
             json={
                 "model": AI_MODEL,
-                "temperature": temperature,
-                "max_tokens": max_tokens,
+                # gpt-6-luna (gpt-4o-mini replacement) only accepts the default
+                # temperature and needs max_completion_tokens, not max_tokens.
+                "max_completion_tokens": max_tokens,
                 "messages": messages,
             },
             timeout=45,

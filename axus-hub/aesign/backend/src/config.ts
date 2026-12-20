@@ -23,9 +23,9 @@ export const config = {
   // uploaded emails/notes/docs). Same platform key the Service Desk uses; empty =
   // the AI quote-draft feature is off (route returns 503).
   openaiApiKey: process.env.OPENAI_API_KEY ?? "",
-  // Model for quote extraction. gpt-4o reads PDFs + images natively via the
+  // Model for quote extraction. gpt-6.1-terra reads PDFs + images natively via the
   // Responses API; override with QUOTE_AI_MODEL.
-  quoteAiModel: process.env.QUOTE_AI_MODEL ?? "gpt-4o",
+  quoteAiModel: process.env.QUOTE_AI_MODEL ?? "gpt-6.1-terra",
   mail: {
     host: process.env.SMTP_HOST ?? "",
     port: Number(process.env.SMTP_PORT ?? 587),
