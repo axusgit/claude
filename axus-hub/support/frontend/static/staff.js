@@ -3156,6 +3156,29 @@ This can't be undone.`)) return;
     await loadAll(); showApp();
     const mine = document.querySelector('.nav-item[data-filter="mine"]');
     if (mine) mine.click(); else showDashboard();
+    openFromLink();
+  }
+  // Prefilled New Ticket from a link (AMS "Open ticket"): /staff?new=1&title=&desc=&business=
+  // &priority=&category=&origin=. Only fills the form; the tech reviews and clicks Create.
+  // /staff?open=<id> opens that ticket (AMS links to open tickets related to an issue).
+  function openFromLink() {
+    const q = new URLSearchParams(location.search);
+    const openId = parseInt(q.get("open") || "");
+    if (openId) { history.replaceState(null, "", location.pathname); openTicket(openId); return; }
+    if (q.get("new") !== "1") return;
+    history.replaceState(null, "", location.pathname);   // a refresh must not reopen it
+    const biz = (q.get("business") || "").trim().toLowerCase();
+    const c = biz ? clientsData.find(x => (x.company_name || "").trim().toLowerCase() === biz) : null;
+    showNew();
+    $("nt-title").value = q.get("title") || "";
+    $("nt-desc").value = q.get("desc") || "";
+    const setSel = (id, v) => { const el = $(id); if (v && [...el.options].some(o => o.value === v)) el.value = v; };
+    setSel("nt-priority", q.get("priority"));
+    setSel("nt-category", q.get("category"));
+    setSel("nt-origin", q.get("origin"));
+    if (c) { $("nt-client").value = String(c.id); $("nt-client").onchange(); }
+    else { $("nt-client").value = ""; }
+    $("nt-title").focus();
   }
 
   return { start };

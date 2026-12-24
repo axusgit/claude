@@ -97,6 +97,19 @@ entries:
       invalidation_flow:
         !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
 
+  # Axus Monitoring System (AMS), own apex subdomain, staff only.
+  - id: provider-ams
+    model: authentik_providers_proxy.proxyprovider
+    identifiers: {name: axus-ams}
+    attrs:
+      name: axus-ams
+      mode: forward_single
+      external_host: https://ams.axustechnologies.com
+      authorization_flow:
+        !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow:
+        !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+
   # Axus Password Management (APMS) lives on its own apex subdomain
   # (apms.axustechnologies.com), not under hub.* — so its external_host is a literal.
   - id: provider-apms
@@ -315,6 +328,18 @@ entries:
       meta_publisher: Axus Technologies
       policy_engine_mode: any
 
+  - id: app-ams-application
+    model: authentik_core.application
+    identifiers: {slug: axus-ams}
+    attrs:
+      name: Axus Monitoring System
+      slug: axus-ams
+      provider: !KeyOf provider-ams
+      meta_launch_url: https://ams.axustechnologies.com
+      meta_description: Status of every system Axus manages, in one place.
+      meta_publisher: Axus Technologies
+      policy_engine_mode: any
+
   - id: app-support-clean-application
     model: authentik_core.application
     identifiers: {slug: axus-support-clean}
@@ -395,6 +420,7 @@ entries:
         - !KeyOf provider-subcontractors
         - !KeyOf provider-atrs
         - !KeyOf provider-apms
+        - !KeyOf provider-ams
 
   # ---------------------------------------------------------------------------
   # Access gates. Binding a group directly to an application means only members
@@ -471,6 +497,22 @@ entries:
       target: !KeyOf app-atrs-application
       group: !Find [authentik_core.group, [name, "authentik Admins"]]
       order: 3
+    attrs:
+      enabled: true
+
+  # AMS (Monitoring): app-ams or platform admins. Axus staff only.
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf app-ams-application
+      group: !Find [authentik_core.group, [name, app-ams]]
+      order: 0
+    attrs:
+      enabled: true
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf app-ams-application
+      group: !Find [authentik_core.group, [name, "authentik Admins"]]
+      order: 1
     attrs:
       enabled: true
 

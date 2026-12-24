@@ -1,0 +1,23 @@
+# Installs one AMS Veeam relay as a SYSTEM scheduled task (every 15 min).
+# Filled in and sent with `az vm run-command` (see README.md). Changes made:
+#   C:\ProgramData\Axus\AMS\ (token.txt locked to SYSTEM+Administrators, relay script, log)
+#   Scheduled task \Axus\AMS __NAME__ relay
+$ErrorActionPreference = 'Stop'
+$Dir = 'C:\ProgramData\Axus\AMS'
+New-Item -ItemType Directory -Force $Dir | Out-Null
+Set-Content -Path "$Dir\__FILE__" -Encoding UTF8 -Value @'
+__SCRIPT__
+'@
+Set-Content -Path "$Dir\token.txt" -Encoding ASCII -NoNewline -Value '__TOKEN__'
+icacls "$Dir\token.txt" /inheritance:r /grant:r 'SYSTEM:F' 'BUILTIN\Administrators:F' | Out-Null
+
+$exe = '__EXE__'
+$action = New-ScheduledTaskAction -Execute $exe -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$Dir\__FILE__`""
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 15)
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -MultipleInstances IgnoreNew -StartWhenAvailable
+Register-ScheduledTask -TaskPath '\Axus\' -TaskName 'AMS __NAME__ relay' -Action $action -Trigger $trigger -Settings $settings `
+    -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+Start-ScheduledTask -TaskPath '\Axus\' -TaskName 'AMS __NAME__ relay'
+Start-Sleep -Seconds 60
+"task: $((Get-ScheduledTaskInfo -TaskPath '\Axus\' -TaskName 'AMS __NAME__ relay').LastTaskResult)"
+Get-Content "$Dir\*.log" -Tail 3 -ErrorAction SilentlyContinue

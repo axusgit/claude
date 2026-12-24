@@ -435,6 +435,53 @@ services:
       traefik.http.services.apms.loadbalancer.server.port: "8000"
     networks: [axus]
 
+  # Axus Monitoring System (AMS): one dashboard for the status of everything Axus
+  # manages (PRTG, Veeam, Meraki, AWS, Azure, web/certs). Axus staff only, SSO-gated.
+  # READ-ONLY toward every source. Relays on other boxes push to /api/ingest with
+  # a per-relay bearer token (that path skips SSO, geogate still applies).
+  ams:
+    build:
+      context: ..
+      dockerfile: axus-hub/ams/backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/ams
+      PUBLIC_BASE_URL: https://ams.axustechnologies.com
+      TZ: America/New_York
+      PRTG_API_TOKEN: ${AMS_PRTG_API_TOKEN:-}
+      AMS_AWS_ACCESS_KEY_ID: ${AMS_AWS_ACCESS_KEY_ID:-}
+      AMS_AWS_SECRET_ACCESS_KEY: ${AMS_AWS_SECRET_ACCESS_KEY:-}
+      AZURE_TENANT_ID: ${AMS_AZURE_TENANT_ID:-}
+      AZURE_CLIENT_ID: ${AMS_AZURE_CLIENT_ID:-}
+      AZURE_CLIENT_SECRET: ${AMS_AZURE_CLIENT_SECRET:-}
+      AZURE_SUBSCRIPTIONS: ${AMS_AZURE_SUBSCRIPTIONS:-}
+      AMS_INGEST_TOKENS: ${AMS_INGEST_TOKENS:-}
+      # Hosts served by this box: checked via the Traefik container (no hairpin).
+      AMS_LOCAL_HOSTS: hub.axustechnologies.com,id.hub.axustechnologies.com,service.axustechnologies.com,atrs.axustechnologies.com,apms.axustechnologies.com,aesign.axustechnologies.com,subcontractors.hub.axustechnologies.com,accounting.hub.axustechnologies.com,ntfy.hub.axustechnologies.com
+      SMTP_HOST: ${AUTHENTIK_EMAIL__HOST}
+      SMTP_PORT: ${AUTHENTIK_EMAIL__PORT}
+      SMTP_USER: ${AUTHENTIK_EMAIL__USERNAME}
+      SMTP_PASS: ${AUTHENTIK_EMAIL__PASSWORD}
+      MAIL_FROM: Axus Monitoring <no-reply@axustechnologies.com>
+      MAIL_SENDER: ${AUTHENTIK_EMAIL__USERNAME}
+      AMS_DIGEST_TO: ${AMS_DIGEST_TO:-acarr@axustechnologies.com}
+      AMS_DIGEST_AT: "07:00"
+    depends_on:
+      postgres: {condition: service_healthy}
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.ams.rule: Host(`ams.axustechnologies.com`)
+      traefik.http.routers.ams.entrypoints: websecure
+      traefik.http.routers.ams.tls.certresolver: letsencrypt
+      traefik.http.routers.ams.middlewares: geogate@file,authentik@file
+      traefik.http.routers.ams-ingest.rule: Host(`ams.axustechnologies.com`) && PathPrefix(`/api/ingest/`)
+      traefik.http.routers.ams-ingest.priority: "100"
+      traefik.http.routers.ams-ingest.entrypoints: websecure
+      traefik.http.routers.ams-ingest.tls.certresolver: letsencrypt
+      traefik.http.routers.ams-ingest.middlewares: geogate@file
+      traefik.http.services.ams.loadbalancer.server.port: "8000"
+    networks: [axus]
+
   # Headless LibreOffice for Word->PDF conversion (internal only).
   gotenberg:
     image: gotenberg/gotenberg:8
