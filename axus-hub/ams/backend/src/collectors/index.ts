@@ -7,6 +7,7 @@ import { collectAzure } from "./azure.js";
 import { collectPrtg } from "./prtg.js";
 import { collectWeb } from "./web.js";
 import { collectMail } from "./mail.js";
+import { normalize3cx } from "./threecx.js";
 import { normalizeMeraki, normalizeVcc, normalizeVspc } from "./push.js";
 
 type Result = { items: ItemInput[]; note: string };
@@ -26,6 +27,8 @@ export const PUSH: Push[] = [
   { name: "meraki", label: "Meraki", kind: "push", expectedSec: 300, normalize: normalizeMeraki as Push["normalize"] },
   { name: "veeam-vspc", label: "Veeam VSPC", kind: "push", expectedSec: 900, normalize: normalizeVspc as Push["normalize"] },
   { name: "veeam-vcc", label: "Veeam VCC", kind: "push", expectedSec: 900, normalize: normalizeVcc as Push["normalize"] },
+  // From axus-mgmt01 (/root/ams/ams_3cx_relay.py, 10 AM + 4 PM): stale after 3 days.
+  { name: "3cx", label: "3CX licenses", kind: "push", expectedSec: 86400, normalize: normalize3cx as Push["normalize"] },
 ];
 
 const running = new Set<string>();
@@ -53,7 +56,7 @@ export async function ingestPush(name: string, payload: unknown): Promise<{ item
 }
 
 export async function startCollectors(): Promise<void> {
-  for (const c of [...PULL.filter((p) => p.enabled()), ...PUSH]) await registerCollector(c);
+  for (const c of [...PULL, ...PUSH]) await registerCollector(c, c.kind === "push" || (c as Pull).enabled());
   if (!config.collectorsEnabled) return;
   for (const c of PULL) {
     if (!c.enabled()) {

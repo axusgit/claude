@@ -35,7 +35,7 @@ export async function buildDigest() {
     .sort((a, b) => SEVERITY[b.status] - SEVERITY[a.status] || a.client.localeCompare(b.client));
   const active = open.filter((i) => !i.ack);
   const acked = open.filter((i) => i.ack);
-  const badCollectors = s.collectors.filter((c) => c.health !== "ok");
+  const badCollectors = s.collectors.filter((c) => c.health !== "ok" && c.health !== "off");
   const count = (st: string) => active.filter((i) => i.status === st).length;
   const okCount = watched.length - open.length;
 

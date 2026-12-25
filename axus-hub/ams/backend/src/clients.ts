@@ -6,7 +6,8 @@ const RULES: Array<[RegExp, string]> = [
   [/^(pchg|premier( community healthcare)?)$/i, "PCHG"],
   [/^(pchc|providence)$/i, "PCHC"],
   [/^(bcom|bcfhc|broward)$/i, "BCOM"],
-  [/^(beacon|beacon vet(erinary)?)$/i, "Beacon"],
+  // Beacon Veterinary = Beacon ER = BEAER (one client, Andy 12/24)
+  [/^(beacon|beacon vet(erinary)?|beacon ?er|beaer)$/i, "Beacon"],
   [/^(obfh|obfh - orange blossom|orange blossom)$/i, "OBFH"],
   [/^(chc|camillus|camillus health( concern)?)$/i, "Camillus"],
   [/^(chnwf)$/i, "CHNWF"],
@@ -18,7 +19,6 @@ const RULES: Array<[RegExp, string]> = [
   [/^(eso|elite spine.*)$/i, "ESO"],
   [/^(rbw|rbw logistics)$/i, "RBW"],
   [/^(gtvdds)$/i, "GTVDDS"],
-  [/^(beaer)$/i, "BEAER"],
   [/^(teledent)$/i, "Teledent"],
   [/^(jtchs|hcn)$/i, "JTCHS"],
   [/^(chcp|evara( health)?)$/i, "Evara Health"],

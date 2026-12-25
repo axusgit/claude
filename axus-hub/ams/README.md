@@ -88,3 +88,28 @@ Mail.Read" scoped to the management scope "AMS Ingest mailbox only". Each email 
 stored as a `mail_event` (30 days) and items are rebuilt from recent events.
 Env: AMS_GRAPH_CLIENT_ID, AMS_GRAPH_CLIENT_SECRET (tenant = AMS_AZURE_TENANT_ID).
 Backfill from an export: `docker exec -i <ams> node dist/backfill-mail.js < msgs.json`.
+
+## Day alerts (ntfy push)
+
+`notify.ts` checks every minute and pushes NEW issues to the Axus ntfy server
+(env AMS_NTFY_TOPIC, AMS_NTFY_URL default http://ntfy): one push per issue group
+(same grouping as the dashboard, `src/group.ts`), critical after 3 min and warnings
+after 10 min, never for acknowledged or muted items, "Worse" on warn→crit, "Recovered"
+after 5 quiet minutes, and "AMS lost a source" when a collector goes stale.
+Silence an issue by acknowledging it or adding a Do-not-monitor rule.
+
+## Out of contract
+
+Equipment not under an Axus support contract is never stored (no item, alert or
+digest line): `backend/src/scope.ts`, applied to every collector in
+`store.applySnapshot`. Currently: PCHG access points and switches.
+
+## 3CX licenses
+
+Every 3CX edition logs its license check in the management-console log
+(`[MyPhone.License] Right now is … before license is expired (N days)` and
+`Number of extensions: X, licensed maximum: Y`). A relay on axus-mgmt01
+(`/root/ams/ams_3cx_relay.py`, root cron 10:00 + 16:00 ET) reads those lines over SSH
+with `/root/ams/3cx_ed25519`, a key each PBX's `authorized_keys` pins to that one
+read-only grep (forced command, `restrict`: no shell/PTY/forwarding). No 3CX DB or
+config. It pushes to `/api/ingest/3cx`; `collectors/threecx.ts` interprets the lines.

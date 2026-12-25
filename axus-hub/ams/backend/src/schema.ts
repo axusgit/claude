@@ -35,6 +35,9 @@ create table if not exists item (
   last_seen      timestamptz not null default now()
 );
 create index if not exists idx_item_collector on item (collector);
+-- sources that exist in code but have no credentials yet (shown as "Not set up")
+alter table collector add column if not exists enabled boolean not null default true;
+alter table collector add column if not exists setup_note text;
 create index if not exists idx_item_status on item (status);
 
 create table if not exists item_event (

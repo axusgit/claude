@@ -6,6 +6,9 @@ import { collectorHealth } from "../store.js";
 
 test("client names normalize across systems", () => {
   assert.equal(clientName("BEACON VET"), "Beacon");
+  assert.equal(clientName("BEAER"), "Beacon");
+  assert.equal(clientName("Beacon ER"), "Beacon");
+  assert.equal(clientFromResource("beaer-3cx-va"), "Beacon");
   assert.equal(clientName("CHC"), "Camillus");
   assert.equal(clientName("Premier Community HealthCare"), "PCHG");
   assert.equal(clientName("Axus Office 1"), "Axus");
@@ -105,4 +108,31 @@ test("collector health: stale after 3 intervals, failing when error is newer", (
   assert.equal(collectorHealth({ ...base, last_ok: "2026-12-23T11:58:00Z" }, now), "ok");
   assert.equal(collectorHealth({ ...base, last_ok: "2026-12-23T11:40:00Z" }, now), "stale");
   assert.equal(collectorHealth({ ...base, last_ok: "2026-12-23T11:58:00Z", last_error_at: "2026-12-23T11:59:00Z", last_error: "x" }, now), "failing");
+});
+
+test("meraki license: expiry thresholds and licensed vs in-use counts", async () => {
+  const { merakiLicense } = await import("./push.js");
+  const now = Date.parse("2026-12-24T12:00:00Z");
+  const org = (license: object, devices: object[] = []) => ({ id: "9", name: "BCOM", networks: [], uplinks: [], devices, license }) as never;
+  const ok = merakiLicense(org({ status: "OK", expirationDate: "Aug 3, 2028 UTC", licensedDeviceCounts: { wireless: 2, MX68: 1 } },
+    [{ serial: "1", model: "MR36", networkId: "N", status: "online" }, { serial: "2", model: "MX68", networkId: "N", status: "online" }]), now)!;
+  assert.equal(ok.status, "ok");
+  assert.match(ok.summary, /expires Aug 3, 2028 · licensed: 2 wireless, 1 MX/);
+  const short = merakiLicense(org({ status: "OK", expirationDate: "Aug 3, 2028 UTC", licensedDeviceCounts: { wireless: 1 } },
+    [{ serial: "1", model: "MR36", networkId: "N", status: "online" }, { serial: "2", model: "CW9164", networkId: "N", status: "online" }, { serial: "3", model: "MR36" }]), now)!;
+  assert.equal(short.status, "ok"); // Meraki says OK → counts are informational only
+  const short2 = merakiLicense(org({ status: "License Required", expirationDate: "Aug 3, 2028 UTC", licensedDeviceCounts: { wireless: 1 } },
+    [{ serial: "1", model: "MR36", networkId: "N", status: "online" }, { serial: "2", model: "CW9164", networkId: "N", status: "online" }]), now)!;
+  assert.equal(short2.status, "warn");
+  assert.match(short2.summary, /wireless 2 in use \/ 1 licensed/);
+  const { licenseKey } = await import("./push.js");
+  assert.equal(licenseKey("MX68CW-NA", "appliance", { MX68CW: 1, MX68: 1 }), "MX68CW");
+  assert.equal(licenseKey("MS130-24P", "switch", { "MS130-24": 1 }), "MS130-24");
+  assert.equal(licenseKey("MG41E", "cellularGateway", { MG41: 1 }), "MG41");
+  assert.equal(licenseKey("MS120-48LP", "switch", { "MS120-48LP": 1, "MS120-48FP": 1 }), "MS120-48LP");
+  assert.equal(merakiLicense(org({ status: "OK", expirationDate: "Feb 10, 2027 UTC", licensedDeviceCounts: {} }), now)!.status, "warn");
+  assert.equal(merakiLicense(org({ status: "OK", expirationDate: "Jan 10, 2027 UTC", licensedDeviceCounts: {} }), now)!.status, "crit");
+  const exp = merakiLicense(org({ status: "License Expired", expirationDate: "Oct 6, 2024 UTC", licensedDeviceCounts: {} }), now)!;
+  assert.equal(exp.status, "crit");
+  assert.match(exp.summary, /EXPIRED Oct 6, 2024/);
 });

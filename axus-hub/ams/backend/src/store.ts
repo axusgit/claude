@@ -2,6 +2,7 @@
 import { describeMute, matchMute, muteInEffect, type MuteRule } from "./mutes.js";
 import { pool } from "./db.js";
 import { openTickets, relatedTickets } from "./asd.js";
+import { inScope } from "./scope.js";
 import { SEVERITY, type ItemInput, type Status } from "./types.js";
 
 export interface CollectorDef {
@@ -9,14 +10,15 @@ export interface CollectorDef {
   label: string;
   kind: "pull" | "push";
   expectedSec: number;
+  setupNote?: string; // what's missing when it isn't configured yet
 }
 
-export async function registerCollector(c: CollectorDef): Promise<void> {
+export async function registerCollector(c: CollectorDef, enabled = true): Promise<void> {
   await pool.query(
-    `insert into collector (name, label, kind, expected_sec) values ($1,$2,$3,$4)
+    `insert into collector (name, label, kind, expected_sec, enabled, setup_note) values ($1,$2,$3,$4,$5,$6)
      on conflict (name) do update set label = excluded.label, kind = excluded.kind,
-       expected_sec = excluded.expected_sec`,
-    [c.name, c.label, c.kind, c.expectedSec],
+       expected_sec = excluded.expected_sec, enabled = excluded.enabled, setup_note = excluded.setup_note`,
+    [c.name, c.label, c.kind, c.expectedSec, enabled, enabled ? null : c.setupNote ?? "Not configured"],
   );
 }
 
@@ -45,6 +47,7 @@ export async function applySnapshot(
     const seen = new Set<string>();
 
     for (const it of items) {
+      if (!inScope(it)) continue; // not under contract (scope.ts): removed below if it was stored
       const id = `${collector}:${it.key}`;
       if (seen.has(id)) continue;
       seen.add(id);
@@ -128,11 +131,14 @@ export interface CollectorState {
   last_error_at: string | null;
   item_count: number;
   note: string | null;
-  health: "ok" | "failing" | "stale" | "never";
+  enabled: boolean;
+  setup_note: string | null;
+  health: "ok" | "failing" | "stale" | "never" | "off";
 }
 
 // Stale = no successful report in 3 intervals (at least 10 minutes of slack).
-export function collectorHealth(c: Omit<CollectorState, "health">, now = Date.now()): CollectorState["health"] {
+export function collectorHealth(c: Omit<CollectorState, "health" | "enabled" | "setup_note"> & { enabled?: boolean }, now = Date.now()): CollectorState["health"] {
+  if (c.enabled === false) return "off";
   if (!c.last_ok) return "never";
   const age = (now - new Date(c.last_ok).getTime()) / 1000;
   if (age > Math.max(c.expected_sec * 3, c.expected_sec + 600)) return "stale";

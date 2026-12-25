@@ -97,7 +97,7 @@ export function App() {
   const filtered = useMemo(() => match(items), [match, items]);
   const filteredMuted = useMemo(() => match(mutedItems), [match, mutedItems]);
 
-  const badSources = (state?.collectors ?? []).filter((c) => c.health !== "ok");
+  const badSources = (state?.collectors ?? []).filter((c) => c.health !== "ok" && c.health !== "off");
 
   function drill(next: { client?: string; system?: string }) {
     setClient(next.client ?? "");

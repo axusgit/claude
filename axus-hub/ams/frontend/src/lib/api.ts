@@ -42,7 +42,9 @@ export interface Collector {
   last_error_at: string | null;
   item_count: number;
   note: string | null;
-  health: "ok" | "failing" | "stale" | "never";
+  enabled: boolean;
+  setup_note: string | null;
+  health: "ok" | "failing" | "stale" | "never" | "off";
 }
 
 export interface State { generated_at: string; collectors: Collector[]; items: Item[]; mutes: Mute[]; asd_error: string | null }

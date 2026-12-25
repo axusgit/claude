@@ -17,7 +17,65 @@ interface MerakiOrg {
     serial: string; model?: string; networkId?: string;
     uplinks: Array<{ interface: string; status: string; publicIp?: string }>;
   }>;
+  // GET /organizations/{id}/licenses/overview (co-term orgs)
+  license?: { status?: string; expirationDate?: string; licensedDeviceCounts?: Record<string, number> } | null;
+  licenseError?: string;
   error?: string;
+}
+
+const DAY = 24 * 3600_000;
+
+// Device model → its co-term license key: "MX68CW-NA" → MX68CW, "MS130-24P" → MS130-24,
+// "MG41E" → MG41, any AP → wireless.
+export function licenseKey(model: string, productType: string | undefined, licensed: Record<string, number>): string {
+  const m = model.toUpperCase().replace(/-(NA|WW|HW|EU|US|UK|AU)$/, "");
+  if (productType === "wireless" || /^(MR|CW9)/.test(m)) return "wireless";
+  if (licensed[m] !== undefined) return m;
+  const base = m.replace(/(?<=\d)[A-Z]{1,2}$/, ""); // P / X / E variants share a license
+  return licensed[base] !== undefined ? base : m;
+}
+
+// Co-term license: expiry date + licensed count per model ("wireless" = all APs),
+// compared with the devices actually claimed into networks.
+export function merakiLicense(org: MerakiOrg, now = Date.now()): ItemInput | null {
+  const client = clientName(org.name);
+  const base = { key: `lic:${org.id}`, client, category: "network" as const, system: "Meraki", name: `${org.name} license`,
+    link: `https://dashboard.meraki.com/o/${org.id}/manage/dashboard/license_info` };
+  if (org.licenseError) return { ...base, status: "unknown", summary: `License info unavailable: ${org.licenseError}` };
+  const lic = org.license;
+  if (!lic) return null;
+  const licensed = lic.licensedDeviceCounts ?? {};
+  const inUse: Record<string, number> = {};
+  for (const d of org.devices ?? []) {
+    if (!d.networkId) continue;
+    const k = licenseKey(d.model ?? "", d.productType, licensed);
+    inUse[k] = (inUse[k] ?? 0) + 1;
+  }
+  const short = Object.entries(inUse).filter(([k, n]) => n > (licensed[k] ?? 0))
+    .map(([k, n]) => `${k} ${n} in use / ${licensed[k] ?? 0} licensed`);
+  const exp = lic.expirationDate ? Date.parse(lic.expirationDate) : NaN; // "Nov 23, 2029 UTC"
+  const days = Number.isFinite(exp) ? Math.floor((exp - now) / DAY) : null;
+  const expTxt = Number.isFinite(exp) ? new Date(exp).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }) : "unknown";
+  let status: Status = "ok";
+  const parts: string[] = [];
+  const st = lic.status ?? "unknown";
+  if (/expired/i.test(st) || (days !== null && days < 0)) { status = "crit"; parts.push(`License EXPIRED ${expTxt}`); }
+  else {
+    if (days !== null && days <= 30) status = "crit";
+    else if (days !== null && days <= 90) status = "warn";
+    parts.push(`${st === "OK" ? "OK" : st} · expires ${expTxt}${days !== null && days <= 90 ? ` (${days} days)` : ""}`);
+    if (st !== "OK") status = worst(status, "warn");
+  }
+  // Meraki's own status is the authority (warm-spare MXs need no license of their own,
+  // so a raw count can look short when it isn't); the count comparison is shown only
+  // when Meraki says the org is not compliant.
+  if (short.length && st !== "OK") parts.push(`Short: ${short.join(", ")}`);
+  const total = (re: RegExp) => Object.entries(licensed).filter(([k]) => re.test(k)).reduce((a, [, n]) => a + n, 0);
+  const counts = [["wireless", /^wireless$/], ["MX", /^(MX|VMX|Z)/], ["MS", /^MS/], ["MG", /^MG/], ["MV", /^MV/]]
+    .map(([l, re]) => [l, total(re as RegExp)] as const).filter(([, n]) => n > 0).map(([l, n]) => `${n} ${l}`);
+  if (counts.length) parts.push(`licensed: ${counts.join(", ")}`);
+  return { ...base, status, summary: parts.join(" · "),
+    detail: { expirationDate: lic.expirationDate, status: st, licensed, inUse, daysLeft: days } };
 }
 
 export function normalizeMeraki(p: { orgs: MerakiOrg[] }): { items: ItemInput[]; note: string } {
@@ -33,6 +91,8 @@ export function normalizeMeraki(p: { orgs: MerakiOrg[] }): { items: ItemInput[];
       });
       continue;
     }
+    const li = merakiLicense(org);
+    if (li) items.push(li);
     const nameBySerial = new Map<string, string>();
     for (const d of org.devices ?? []) {
       if (d.status === "dormant") { dormant++; continue; }
