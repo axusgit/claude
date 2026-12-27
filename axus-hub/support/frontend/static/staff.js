@@ -1214,6 +1214,7 @@ const Staff = (() => {
     const t = await api(`/api/xcitium/tickets/${externalId}`);
     current = { id: -externalId, source: "xcitium" };
     applyReadonly(true);
+    $("d-suggest").classList.add("hidden");
     $("delete-ticket-btn").hidden = true;
     $("promote-btn").hidden = false;   // "Edit ticket" → import into Axus as editable
     $("d-ref").textContent = `X-${externalId}`;
@@ -1243,6 +1244,29 @@ const Staff = (() => {
           <div class="msg-body">${esc(htmlToText(th.body)).replace(/\n/g, "<br>")}</div></div></div>`).join("")
       : `<div class="thread-empty">No messages.</div>`;
     showDetail();
+  }
+
+  /* ---------- Suggested contact (tickets opened by staff email) ---------- */
+  let openedPending = false;   // this ticket's client still gets a one-time "case opened" email
+  const openedNote = name => `${name} will get an email saying Axus opened a case for them. It includes the subject and the full description, so check those first.`;
+  async function loadSuggestion(id) {
+    openedPending = false; $("d-suggest").classList.add("hidden");
+    if (current.reporter_user_id || current.origin !== "axus_tech") return;
+    let r; try { r = await api(`/api/tickets/${id}/contact-suggestion`); } catch (e) { return; }
+    if (!current || current.id !== id) return;             // another ticket was opened meanwhile
+    openedPending = !!r.pending;
+    const s = r.suggestion; if (!s) return;
+    $("d-suggest-text").innerHTML = `This email came from <strong>${esc(s.full_name)}</strong> (${esc(s.email)}) at <strong>${esc(s.company_name)}</strong>.`;
+    $("d-suggest-btn").onclick = async () => {
+      if (!await axusConfirm(`Assign this ticket to ${s.company_name} with ${s.full_name} as the contact?\n\n${openedNote(s.full_name)}`,
+        { title: "Assign and notify", confirmText: "Assign and notify" })) return;
+      try {
+        await api(`/api/tickets/${id}`, { method: "PUT", body: { client_id: s.client_id, reporter_user_id: s.user_id } });
+        await loadTickets(); await openTicket(id);
+        toast(`Assigned to ${s.company_name}. ${s.full_name} was notified.`);
+      } catch (err) { toast(err.message); }
+    };
+    $("d-suggest").classList.remove("hidden");
   }
 
   async function openTicket(id) {
@@ -1307,7 +1331,7 @@ const Staff = (() => {
     $("reply-files").value = ""; renderReplyFiles();   // clear files staged on the previous ticket
     $("reply-body").style.height = "";   // back to the default height on every ticket open (undo any drag-resize)
     showDetail();
-    await Promise.all([loadThread(id), loadTime(id), loadAttachments(id), loadActivity(id), loadWatchers(id), loadProjectLinks(current)]);
+    await Promise.all([loadThread(id), loadTime(id), loadAttachments(id), loadActivity(id), loadWatchers(id), loadProjectLinks(current), loadSuggestion(id)]);
   }
 
   /* ---------- Projects (parent ticket ↔ associated tickets) ---------- */
@@ -3143,6 +3167,11 @@ This can't be undone.`)) return;
       payload.po_number = $("nt-po").value.trim() || null;
       try {
         if (ticketEditId) {
+          // First contact on a former draft: the client is emailed, so say so before saving.
+          if (openedPending && payload.reporter_user_id && !current.reporter_user_id && current.status !== "closed") {
+            const who = $("nt-contact").selectedOptions[0].textContent;
+            if (!await axusConfirm(openedNote(who), { title: "Notify the client", confirmText: "Save and notify" })) return;
+          }
           const editedId = ticketEditId;                  // closeNew() clears ticketEditId
           await api(`/api/tickets/${editedId}`, { method: "PUT", body: payload });
           closeNew(); await loadTickets(); await openTicket(editedId);

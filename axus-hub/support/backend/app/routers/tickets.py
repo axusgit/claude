@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, BackgroundTasks
 from fastapi.responses import FileResponse
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from datetime import datetime, timezone, date, timedelta
@@ -7,6 +8,7 @@ from zoneinfo import ZoneInfo
 from uuid import uuid4
 import os
 import random
+import re
 from app.database import get_db
 from app.models.ticket import (
     Ticket, TimeEntry, TicketComment, TicketActivity, TicketStatus, TicketType,
@@ -405,6 +407,47 @@ def get_ticket(ticket_id: int, db: Session = Depends(get_db), _=Depends(get_curr
     return ticket
 
 
+# "From:" line of a forwarded email kept in the description.
+_FROM_RE = re.compile(r"^[ \t>*]*From:.*?([\w.+'-]+@[\w-]+(?:\.[\w-]+)+)", re.I | re.M)
+
+
+def _case_opened_pending(db: Session, ticket: Ticket) -> bool:
+    """True while a ticket that is (or was) a Draft still owes its client the one-time
+    'case opened' email, which goes out when it first gets a client contact."""
+    if ticket.status == TicketStatus.draft:
+        return True
+    acts = db.query(TicketActivity).filter(TicketActivity.ticket_id == ticket.id)
+    return (ticket.status != TicketStatus.closed
+            and acts.filter(TicketActivity.detail.like("Status changed from draft to %")).first() is not None
+            and acts.filter(TicketActivity.action == "case_opened_sent").first() is None)
+
+
+@router.get("/{ticket_id}/contact-suggestion")
+def contact_suggestion(ticket_id: int, db: Session = Depends(get_db), _=Depends(require_staff)):
+    """Who the forwarded email came from, when that address is a known client user.
+    Only a suggestion: nothing is assigned or sent until staff confirm it."""
+    from app.models.client import Client
+    ticket = db.query(Ticket).filter(Ticket.id == ticket_id).first()
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    if ticket.reporter_user_id or not _case_opened_pending(db, ticket):
+        return {"pending": False, "suggestion": None}
+    # First sender outside Axus: a chain may start with one of us forwarding it.
+    sender = next((a for a in _FROM_RE.findall(ticket.description or "")
+                   if not a.lower().endswith("@axustechnologies.com")), None)
+    row = None
+    if sender:
+        row = (db.query(User, Client).join(Client, Client.id == User.client_id)
+               .filter(func.lower(User.email) == sender.lower(), User.role == UserRole.client,
+                       User.is_active.is_(True), Client.is_active.is_(True),
+                       Client.company_name != "Dummy Business").first())
+    if row and ticket.client_id and row[1].id != ticket.client_id:
+        row = None   # already filed under another business
+    return {"pending": True, "suggestion": None if not row else {
+        "user_id": row[0].id, "full_name": row[0].full_name, "email": row[0].email,
+        "client_id": row[1].id, "company_name": row[1].company_name}}
+
+
 @router.get("/{ticket_id}/children", response_model=List[TicketOut])
 def list_project_tickets(ticket_id: int, db: Session = Depends(get_db), _=Depends(get_current_user)):
     """Tickets associated with this project (its children)."""
@@ -498,6 +541,13 @@ def update_ticket(ticket_id: int, data: TicketUpdate, background: BackgroundTask
             detail="A ticket must be assigned to a user before it can be closed.",
         )
 
+    # A former Draft tells its client "case opened" once, when it first gets a contact.
+    send_opened = False
+    if changes.get("reporter_user_id") and not ticket.reporter_user_id and result_status not in ("draft", "closed"):
+        contact = db.query(User).filter(User.id == changes["reporter_user_id"]).first()
+        send_opened = bool(contact and contact.role == UserRole.client and contact.client_id == result_client
+                           and _case_opened_pending(db, ticket))
+
     for key, value in changes.items():
         setattr(ticket, key, value)
 
@@ -523,8 +573,13 @@ def update_ticket(ticket_id: int, data: TicketUpdate, background: BackgroundTask
                 f"{label} changed from {_fmt_field(db, field, old[field])} to {_fmt_field(db, field, changes[field])}",
             )
 
+    if send_opened:
+        _log_activity(db, ticket.id, current_user.id, "case_opened_sent",
+                      f"Case opened email sent to {contact.full_name or contact.email}")
     db.commit()
     db.refresh(ticket)
+    if send_opened:
+        background.add_task(notify.notify_ticket_received, ticket.id)
     # Notify the newly-assigned staff member (not if you assigned it to yourself).
     if "assigned_to_id" in changes and changes["assigned_to_id"] and \
             changes["assigned_to_id"] != old.get("assigned_to_id"):
@@ -558,7 +613,8 @@ def update_ticket(ticket_id: int, data: TicketUpdate, background: BackgroundTask
                 summary.append(f"This ticket has been scheduled for {when}.")
             elif ticket.scheduled_date != old_scheduled:
                 summary.append(f"This ticket has been rescheduled for {when}.")
-        if summary:
+        # The "case opened" email already covers a change saved together with the contact.
+        if summary and not (send_opened and now_status != "scheduled"):
             background.add_task(notify.notify_participants_update, ticket.id,
                                 " ".join(summary), current_user.id, current_user.full_name)
     return ticket

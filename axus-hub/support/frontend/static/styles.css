@@ -207,6 +207,8 @@ html[data-theme="dark"] .topbar-logo { content: url('/static/axus-logo-dark.png'
 
 /* ---------- Badges / chips ---------- */
 .badge { font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 999px; text-transform: capitalize; white-space: nowrap; }
+.sg-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; border-left: 4px solid var(--orange); }
+.sg-card.hidden { display: none; }
 .badge.draft       { background: #fce7f3; color: #be185d; }
 .badge.open        { background: #e7f0ff; color: #2563eb; }
 .badge.in_progress { background: #fff3e0; color: #d9701a; }
