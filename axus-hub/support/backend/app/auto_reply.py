@@ -17,7 +17,7 @@ import json
 import time
 import threading
 
-from app import graph, mailer
+from app import graph, mailer, staff_email
 
 PORTAL = os.getenv("PORTAL_URL", "https://service.axustechnologies.com").rstrip("/")
 
@@ -104,6 +104,24 @@ def process_once() -> dict:
             subj = m.get("subject") or ""
             mid = m.get("id")
             own_domain = "@" + (graph.MAILBOX or "").split("@")[-1].lower()
+            # Allowlisted Axus staff may open/update tickets by email (staff_email.py);
+            # only when Exchange confirms the message came from inside our tenant.
+            if staff_email.is_staff_sender(addr) and not _SKIP_SUBJECT.search(subj):
+                if staff_email.authenticated_internal(mid):
+                    try:
+                        staff_email.handle(m)
+                    except Exception as e:
+                        print("[staff-email] error:", e, flush=True)
+                        try:
+                            mailer.send_email([addr], f"Not processed: {subj[:120]}",
+                                f"Your email to service@ could not be processed ({e}). Nothing was changed; please use the console.")
+                        except Exception:
+                            pass
+                else:
+                    print(f"[staff-email] REFUSED {addr}: not authenticated as internal (possible spoof)", flush=True)
+                graph.mark_read(mid)
+                skipped += 1
+                continue
             if (not addr or _SKIP_SENDER.search(addr) or _SKIP_SUBJECT.search(subj)
                     or _OUR_SUBJECT_SIG in subj.lower()      # a reply to our own auto-reply
                     or addr.endswith(own_domain)):           # our own staff/system senders
