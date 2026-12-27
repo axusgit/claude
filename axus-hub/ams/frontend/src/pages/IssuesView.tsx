@@ -129,7 +129,13 @@ function GroupRow({ block: b, ...act }: RowActions & { block: Block }) {
   const systems = [...new Set(b.items.map((i) => i.system))].join(", ");
   const unacked = b.items.filter((i) => i.status !== "ok" && !i.ack);
   const anyActiveMute = b.items.some((i) => i.mute?.active);
+  // A ticket belongs to the alerts it matches (asd.ts): the group row shows it only when it
+  // covers every open alert; otherwise "N of M ticketed", and the new-ticket button covers the rest.
+  const openItems = b.items.filter((i) => i.status !== "ok");
+  const untracked = openItems.filter((i) => i.tickets.length === 0);
   const groupTickets = uniqueTickets(b.items);
+  const allCovered = openItems.length > 0 && untracked.length === 0
+    && openItems.every((i) => i.tickets.length === groupTickets.length);
   return (
     <div>
       <div className={cn("grid cursor-pointer grid-cols-[110px_120px_1fr_auto] items-start gap-4 border-l-4 px-4 py-3 hover:bg-canvas/60", BAR[worst])}
@@ -161,10 +167,17 @@ function GroupRow({ block: b, ...act }: RowActions & { block: Block }) {
           {!b.items.some((i) => i.mute) && b.info.pattern && (
             <IconBtn title={`Do not monitor ${b.info.label} (or only during set hours)`} onClick={() => act.onMute(b.items[0], b.info.pattern)}><EyeOff className="h-4 w-4" /></IconBtn>
           )}
-          {groupTickets.length > 0 && <TicketBadge tickets={groupTickets} />}
-          {worst !== "ok" && !anyActiveMute && groupTickets.length === 0 && (
-            <a href={asdGroupTicketUrl(b.info.label, b.items.filter((i) => i.status !== "ok"))} target="_blank" rel="noreferrer"
-              title="Open one Service Desk ticket for the whole group (prefilled, you review before it is created)"
+          {allCovered && <TicketBadge tickets={groupTickets} />}
+          {!allCovered && groupTickets.length > 0 && (
+            <span title={`${openItems.length - untracked.length} of ${openItems.length} alerts have a ticket (expand to see which)`}
+              className="mr-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-200">
+              <TicketCheck className="h-3.5 w-3.5" />
+              {openItems.length - untracked.length} of {openItems.length}
+            </span>
+          )}
+          {worst !== "ok" && !anyActiveMute && untracked.length > 0 && (
+            <a href={asdGroupTicketUrl(b.info.label, untracked)} target="_blank" rel="noreferrer"
+              title={groupTickets.length ? `Open one Service Desk ticket for the ${untracked.length} alerts without one (prefilled, you review before it is created)` : "Open one Service Desk ticket for the whole group (prefilled, you review before it is created)"}
               className="rounded-md p-1.5 text-muted hover:bg-canvas hover:text-ink">
               <TicketPlus className="h-4 w-4" />
             </a>
@@ -245,7 +258,7 @@ function TicketBadge({ tickets }: { tickets: TicketRef[] }) {
     <a href={asdOpenTicketUrl(tickets[0].asd_id)} target="_blank" rel="noreferrer" title={ticketHover(tickets)}
       className="mr-1 inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700 ring-1 ring-green-200 hover:ring-green-400">
       <TicketCheck className="h-3.5 w-3.5" />
-      Ticket{tickets.length > 1 ? `s (${tickets.length})` : ""}
+      {tickets[0].reference || `#${tickets[0].asd_id}`}{tickets.length > 1 ? ` +${tickets.length - 1}` : ""}
     </a>
   );
 }
