@@ -31,6 +31,9 @@ def _hr(h: float) -> str:
     return f"{hh % 12 or 12}:{mm:02d} {'AM' if hh < 12 else 'PM'}"
 
 
+DRAFT_NEEDS_BUSINESS = "This ticket is a Draft. Assign a business to it first."
+
+
 def _validate_origin(origin: Optional[str]) -> None:
     if origin is not None and origin not in TICKET_ORIGINS:
         raise HTTPException(
@@ -248,7 +251,7 @@ class TicketOut(BaseModel):
     priority: str
     ticket_type: str
     origin: Optional[str] = None
-    client_id: int
+    client_id: Optional[int] = None   # none while the ticket is a Draft
     board_id: Optional[int]
     contact_id: Optional[int]
     reporter_user_id: Optional[int]
@@ -466,7 +469,20 @@ def update_ticket(ticket_id: int, data: TicketUpdate, background: BackgroundTask
 
     # A ticket may only be moved to (or kept in) Scheduled with a scheduled date.
     # Enforce it server-side so no path — UI or API — can land in Scheduled without one.
-    result_status = changes.get("status", old_status)
+    # A Draft has no business yet. Assigning one opens it; until then no other status is
+    # allowed, and a ticket that has a business can't go back to Draft.
+    result_client = changes.get("client_id") or ticket.client_id
+    if not changes.get("client_id"):
+        changes.pop("client_id", None)
+    opened_draft = old_status == "draft" and bool(result_client)
+    if opened_draft and changes.get("status", "draft") == "draft":
+        changes["status"] = TicketStatus.open
+        old["status"] = ticket.status
+    result_status = _fmt(changes.get("status", old_status))
+    if result_status != "draft" and not result_client:
+        raise HTTPException(status_code=400, detail=DRAFT_NEEDS_BUSINESS)
+    if result_status == "draft" and result_client:
+        raise HTTPException(status_code=400, detail="A ticket that has a business can't be a Draft.")
     if result_status == "scheduled" and not changes.get("scheduled_date", ticket.scheduled_date):
         raise HTTPException(
             status_code=400,
@@ -529,6 +545,8 @@ def update_ticket(ticket_id: int, data: TicketUpdate, background: BackgroundTask
             if f in changes and changes[f] != old.get(f):
                 if f == "status" and str(_fmt(changes[f])) == "scheduled":
                     continue  # announced below, together with the scheduled date+time
+                if f == "status" and opened_draft and str(_fmt(changes[f])) == "open":
+                    continue  # filing a draft under its business isn't an update to announce
                 val = status_label(changes[f]) if f == "status" else _fmt(changes[f])
                 summary.append(f"{label} changed to {val}.")
         # When the ticket is Scheduled, tell the client the date+time — both when it's
@@ -557,6 +575,8 @@ def convert_to_project(ticket_id: int, db: Session = Depends(get_db),
         raise HTTPException(status_code=404, detail="Ticket not found")
     if ticket.ticket_type == TicketType.sow:
         raise HTTPException(status_code=400, detail="Ticket is already a Project")
+    if ticket.status == TicketStatus.draft:
+        raise HTTPException(status_code=400, detail=DRAFT_NEEDS_BUSINESS)
 
     ticket.ticket_type = TicketType.sow
     pb = project_board_id(db)
@@ -706,6 +726,8 @@ def add_comment(
 
     closed = False
     if data.close and ticket.status != TicketStatus.closed:
+        if ticket.status == TicketStatus.draft:
+            raise HTTPException(status_code=400, detail=DRAFT_NEEDS_BUSINESS)
         # A ticket must be assigned to a user before it can be closed.
         if not ticket.assigned_to_id:
             raise HTTPException(
@@ -848,6 +870,8 @@ def add_watcher(ticket_id: int, data: WatcherIn, background: BackgroundTasks,
         if "@" not in em or "." not in em.rsplit("@", 1)[-1]:
             raise HTTPException(status_code=400, detail="Enter a valid email address.")
         user = db.query(User).filter(User.email.ilike(em)).first()
+        if not user and ticket.status == TicketStatus.draft:
+            raise HTTPException(status_code=400, detail=DRAFT_NEEDS_BUSINESS)
         if not user:
             user = User(email=em, full_name=(data.name or "").strip() or em.split("@")[0],
                         hashed_password="", role=UserRole.client, client_id=ticket.client_id)
@@ -855,6 +879,9 @@ def add_watcher(ticket_id: int, data: WatcherIn, background: BackgroundTasks,
             db.flush()
     else:
         raise HTTPException(status_code=400, detail="Choose a user or enter an email address.")
+    # Drafts are staff-only: no client is added (or emailed) before a business is assigned.
+    if ticket.status == TicketStatus.draft and user.role == UserRole.client:
+        raise HTTPException(status_code=400, detail=DRAFT_NEEDS_BUSINESS)
     if user.id == ticket.reporter_user_id:
         raise HTTPException(status_code=400, detail="That user already opened this ticket")
     existing = db.query(TicketWatcher).filter(

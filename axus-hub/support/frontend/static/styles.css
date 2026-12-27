@@ -207,6 +207,7 @@ html[data-theme="dark"] .topbar-logo { content: url('/static/axus-logo-dark.png'
 
 /* ---------- Badges / chips ---------- */
 .badge { font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 999px; text-transform: capitalize; white-space: nowrap; }
+.badge.draft       { background: #fce7f3; color: #be185d; }
 .badge.open        { background: #e7f0ff; color: #2563eb; }
 .badge.in_progress { background: #fff3e0; color: #d9701a; }
 .badge.waiting     { background: #f3e8ff; color: #8b5cf6; }
@@ -214,6 +215,7 @@ html[data-theme="dark"] .topbar-logo { content: url('/static/axus-logo-dark.png'
 .badge.resolved    { background: #e7f8ef; color: #16a34a; }
 .badge.scheduled   { background: #d9f3f0; color: #0d9488; }
 .badge.closed      { background: #eef0f3; color: #6b7280; }
+html[data-theme="dark"] .badge.draft       { background: rgba(190,24,93,.24); color: #f79ac6; }
 html[data-theme="dark"] .badge.open        { background: rgba(37,99,235,.18); color: #7aa7ff; }
 html[data-theme="dark"] .badge.in_progress { background: rgba(217,112,26,.20); color: #f0a35a; }
 html[data-theme="dark"] .badge.waiting     { background: rgba(139,92,246,.20); color: #c4a8ff; }

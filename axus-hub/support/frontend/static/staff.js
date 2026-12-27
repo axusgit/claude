@@ -795,7 +795,7 @@ const Staff = (() => {
     const pairs = clientsData.slice()
       .sort((a, b) => (a.company_name || "").localeCompare(b.company_name || "", undefined, { numeric: true, sensitivity: "base" }))
       .map(c => [c.id, c.company_name]);
-    [["f-client", "All companies"], ["nt-client", null], ["uf-client", "— None —"], ["d-business", null]].forEach(([id, ph]) => {
+    [["f-client", "All companies"], ["nt-client", null], ["uf-client", "— None —"], ["d-business", "— Not assigned —"]].forEach(([id, ph]) => {
       const el = $(id); if (!el) return;
       const prev = el.value;
       fillSelect(el, pairs, ph);
@@ -942,6 +942,7 @@ const Staff = (() => {
   function matchesFilter(t) {
     if (filter.startsWith("board:")) return t.board_id === parseInt(filter.slice(6));
     switch (filter) {
+      case "draft": return t.status === "draft";   // opened by staff email, no business yet
       case "open": return ACTIVE.includes(t.status);
       case "unassigned": return ACTIVE.includes(t.status) && !t.assigned_to_id;
       case "assigned": return ACTIVE.includes(t.status) && !!t.assigned_to_id;
@@ -957,6 +958,7 @@ const Staff = (() => {
     const c = f => tickets.filter(t => {
       const saved = filter; filter = f; const r = matchesFilter(t); filter = saved; return r;
     }).length;
+    $("c-draft").textContent = c("draft");
     $("c-open").textContent = c("open"); $("c-unassigned").textContent = c("unassigned");
     $("c-assigned").textContent = c("assigned");
     $("c-mine").textContent = c("mine"); $("c-closed").textContent = c("closed");
@@ -990,7 +992,7 @@ const Staff = (() => {
   const statCard = (n, label, cls) => `<div class="stat-card ${cls}"><div class="stat-num">${n}</div><div class="stat-label">${label}</div></div>`;
 
   const _PRIO_RANK = { critical: 5, high: 4, medium: 3, low: 2, question: 1 };
-  const _STATUS_RANK = { open: 1, in_progress: 2, waiting: 3, on_hold: 4, scheduled: 5, resolved: 6, closed: 7 };
+  const _STATUS_RANK = { draft: 0.5, open: 1, in_progress: 2, waiting: 3, on_hold: 4, scheduled: 5, resolved: 6, closed: 7 };
   function queueVal(t, key) {
     switch (key) {
       case "ref": return t.reference || "";
@@ -1363,7 +1365,7 @@ const Staff = (() => {
   async function loadWatchers(ticketId) {
     const [watchers, businessUsers] = await Promise.all([
       api(`/api/tickets/${ticketId}/watchers`),
-      api(`/api/clients/${current.client_id}/portal-users`).catch(() => []),
+      current.client_id ? api(`/api/clients/${current.client_id}/portal-users`).catch(() => []) : [],
     ]);
     // reporter is shown first and is not removable
     const reporter = current.reporter_user_id
@@ -2611,7 +2613,7 @@ This can't be undone.`)) return;
     $("nt-error").textContent = "";
     $("nt-title").value = t.title || "";
     $("nt-client-wrap").style.display = "";     // business is editable on an existing ticket
-    $("nt-client").value = String(t.client_id);
+    $("nt-client").value = t.client_id ? String(t.client_id) : "";
     $("nt-board").value = t.board_id ? String(t.board_id) : "";
     $("nt-project-wrap").style.display = "";    // existing tickets can be linked to a project
     loadProjectsInto($("nt-project"), t.id);    // a ticket can't be its own project
@@ -2626,7 +2628,7 @@ This can't be undone.`)) return;
     $("nt-po").value = t.po_number || "";
     $("new-modal").classList.remove("hidden");
     // load the business's users, then select the current reporter
-    await loadUsersInto($("nt-contact"), String(t.client_id));
+    await loadUsersInto($("nt-contact"), t.client_id ? String(t.client_id) : "");
     $("nt-contact").value = t.reporter_user_id ? String(t.reporter_user_id) : "";
   }
   const closeNew = () => { $("new-modal").classList.add("hidden"); $("new-form").reset(); $("nt-file-list").innerHTML = ""; $("nt-error").textContent = ""; ticketEditId = null; ntUsers = []; };
@@ -3001,17 +3003,22 @@ This can't be undone.`)) return;
     // OLD business, so clear it — staff can pick a new contact via Edit ticket.
     $("d-business").onchange = async e => {
       const cid = parseInt(e.target.value);
-      if (!cid || cid === current.client_id) return;
+      const prev = current.client_id ? String(current.client_id) : "";
+      if (!cid) { e.target.value = prev; return; }        // a business can be changed, not removed
+      if (cid === current.client_id) return;
+      const draft = current.status === "draft";
       const name = clientMap[cid] || "the selected business";
-      if (!await axusConfirm(`Move this ticket to ${name}? The current contact (from the previous business) will be cleared.`)) {
-        e.target.value = String(current.client_id); return;
+      if (!await axusConfirm(draft
+        ? `Assign this draft to ${name}? It will move to Open.`
+        : `Move this ticket to ${name}? The current contact (from the previous business) will be cleared.`)) {
+        e.target.value = prev; return;
       }
       try {
         await api(`/api/tickets/${current.id}`, { method: "PUT", body: { client_id: cid, reporter_user_id: 0 } });
         await loadTickets();
         await openTicket(current.id);   // refresh Business, contact, and the business's user list
-        toast("Business updated");
-      } catch (err) { toast(err.message); e.target.value = String(current.client_id); }
+        toast(draft ? `Assigned to ${name}. The ticket is now Open.` : "Business updated");
+      } catch (err) { toast(err.message); e.target.value = prev; }
     };
 
     $("reply-internal").onchange = e => $("reply-form").classList.toggle("internal-mode", e.target.checked);
@@ -3136,8 +3143,9 @@ This can't be undone.`)) return;
       payload.po_number = $("nt-po").value.trim() || null;
       try {
         if (ticketEditId) {
-          await api(`/api/tickets/${ticketEditId}`, { method: "PUT", body: payload });
-          closeNew(); await loadTickets(); await openTicket(ticketEditId);
+          const editedId = ticketEditId;                  // closeNew() clears ticketEditId
+          await api(`/api/tickets/${editedId}`, { method: "PUT", body: payload });
+          closeNew(); await loadTickets(); await openTicket(editedId);
           toast("Ticket updated");
         } else {
           await createTicket(payload, Array.from($("nt-files").files || []), ntUsers.slice());

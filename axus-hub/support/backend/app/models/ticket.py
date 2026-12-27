@@ -6,6 +6,7 @@ from app.database import Base
 
 
 class TicketStatus(str, enum.Enum):
+    draft = "draft"         # opened by staff email, no business assigned yet
     open = "open"
     in_progress = "in_progress"
     waiting = "waiting"
@@ -17,6 +18,7 @@ class TicketStatus(str, enum.Enum):
 # Human labels for status, used where a value is shown to clients (e.g. the
 # status-change line in notification emails) so they read "On hold", not "on_hold".
 STATUS_LABELS = {
+    "draft": "Draft",
     "open": "Open",
     "in_progress": "In progress",
     "waiting": "Waiting on client",
@@ -108,7 +110,8 @@ class Ticket(Base):
     # option set can evolve without a DB enum migration. Null for pre-existing rows.
     origin = Column(String, nullable=True)
 
-    client_id = Column(Integer, ForeignKey("clients.id"), nullable=False)
+    # Null only while the ticket is a Draft; assigning a business moves it to Open.
+    client_id = Column(Integer, ForeignKey("clients.id"), nullable=True)
     board_id = Column(Integer, ForeignKey("boards.id"), nullable=True)       # service board / queue
     contact_id = Column(Integer, ForeignKey("contacts.id"), nullable=True)   # legacy: email-intake reporter
     reporter_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)  # business user who reported it

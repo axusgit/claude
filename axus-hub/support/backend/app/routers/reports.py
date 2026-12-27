@@ -27,6 +27,11 @@ _ET = ZoneInfo("America/New_York")
 _WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 
+def _native_tickets(db):
+    """Native tickets for reporting. Drafts have no business yet, so they don't count."""
+    return db.query(Ticket).filter(Ticket.client_id.isnot(None)).all()
+
+
 def _company_filter(db, company):
     """Build (native_ok, xcitium_ok) predicates for an optional company-name
     filter. company falsy/blank -> include everything. Matching is by the same
@@ -125,7 +130,7 @@ def ticket_trends(period: str = "month", company: str | None = None,
         k = _bucket_key(dt, period)
         bucket[k] = bucket.get(k, 0) + 1
 
-    for t in db.query(Ticket).all():
+    for t in _native_tickets(db):
         if not native_ok(t):
             continue
         add(opened, t.created_at)
@@ -234,7 +239,7 @@ def time_to_assign(period: str = "month", company: str | None = None,
 
     samples = []
     unassigned_open = 0
-    for t in db.query(Ticket).all():
+    for t in _native_tickets(db):
         if not native_ok(t):
             continue
         origin = t.origin or "client_portal"   # pre-origin rows: treat as client
@@ -273,7 +278,7 @@ def time_to_close(period: str = "month", company: str | None = None,
     MAX_RESOLUTION_HOURS = 30 * 24
 
     samples = []
-    for t in db.query(Ticket).all():
+    for t in _native_tickets(db):
         if not native_ok(t):
             continue
         # Skip rows imported from Xcitium: their created_at/closed_at are import
@@ -342,7 +347,7 @@ def tickets_by_company(period: str = "month", company: str | None = None,
     # Native tickets (all origins; origin=="xcitium" rows are distinct from the
     # mirror -- verified zero ref overlap). Opened = created in window; Closed =
     # closed in window.
-    for t in db.query(Ticket).all():
+    for t in _native_tickets(db):
         label = client_names.get(t.client_id) or f"#{t.client_id}"
         if in_window(t.created_at):
             add(label, 0)
@@ -413,7 +418,7 @@ def opened_by_hour(period: str = "month", company: str | None = None,
 
     counts = [0] * 24
     total = 0
-    for t in db.query(Ticket).all():
+    for t in _native_tickets(db):
         if not native_ok(t):
             continue
         if (t.origin or "") == "xcitium":
@@ -452,7 +457,7 @@ def opened_by_weekday(period: str = "month", company: str | None = None,
 
     counts = [0] * 7
     total = 0
-    for t in db.query(Ticket).all():
+    for t in _native_tickets(db):
         if not native_ok(t):
             continue
         if (t.origin or "") == "xcitium":
@@ -489,7 +494,7 @@ def report_companies(db: Session = Depends(get_db),
             canon.setdefault(name.strip().lower(), name)
 
     labels = set()
-    for (cid,) in db.query(Ticket.client_id).distinct():
+    for (cid,) in db.query(Ticket.client_id).filter(Ticket.client_id.isnot(None)).distinct():
         labels.add(client_names.get(cid) or f"#{cid}")
     for (org,) in db.query(XcitiumTicket.organization_name).distinct():
         o = (org or "").strip()
