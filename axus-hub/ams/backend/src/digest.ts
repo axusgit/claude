@@ -29,7 +29,7 @@ const COLOR: Record<string, string> = { crit: "#dc2626", warn: "#d97706", unknow
 const LABEL: Record<string, string> = { crit: "Critical", warn: "Warning", unknown: "No data" };
 
 type Ticket = ItemState["tickets"][number];
-const TD = "padding:8px 10px;border-top:1px solid #e5e7eb;vertical-align:top;";
+const TD = "padding:16px 10px;border-top:1px solid #e5e7eb;vertical-align:top;";
 const clip = (s: string, n = 180) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
 const tStatus = (s: string) => s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 const tRef = (t: Ticket) => t.reference || `#${t.asd_id}`;
@@ -37,10 +37,9 @@ const ASD_OPEN = "https://service.axustechnologies.com/staff?open=";
 
 export interface DigestGroup { label: string; status: string; items: ItemState[]; tickets: Ticket[]; untracked: number }
 
+// Ticket number as a green tag right before the alert it belongs to; status/assignee on hover.
 const tag = (t: Ticket) =>
-  `<a href="${ASD_OPEN}${t.asd_id}" style="display:inline-block;background:#dcfce7;color:#166534;border:1px solid #86efac;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:600;text-decoration:none;white-space:nowrap;">${esc(tRef(t))}</a>`;
-const tagLine = (t: Ticket) =>
-  `<div style="margin-top:3px;">${tag(t)} <span style="color:#166534;font-size:11px;">${esc(tStatus(t.status))} · ${t.assignee ? esc(t.assignee) : "Unassigned"}</span></div>`;
+  `<a href="${ASD_OPEN}${t.asd_id}" title="${esc(`${tStatus(t.status)} · ${t.assignee ?? "Unassigned"}`)}" style="display:inline-block;background:#dcfce7;color:#166534;border:1px solid #86efac;border-radius:10px;padding:0 6px;margin-right:4px;font-size:11px;font-weight:600;text-decoration:none;white-space:nowrap;">${esc(tRef(t))}</a>&nbsp;&nbsp;&nbsp;`;
 
 // Veeam reports one problem twice: the job ("HOST › JOB") and an alarm ("Backup agent job
 // state: JOB"). The email shows it once, on the job line, with the tickets of both.
@@ -49,7 +48,7 @@ export function mergeVeeamDupes(list: ItemState[]): ItemState[] {
   const jobs = new Map<string, ItemState>();
   const copies = list.map((i) => ({ ...i, tickets: [...i.tickets] }));
   for (const i of copies) if (veeam(i) && i.name.includes(" › ")) jobs.set(`${i.client}|${i.name.split(" › ").pop()}`, i);
-  return copies.filter((i) => {
+  const merged = copies.filter((i) => {
     if (!veeam(i) || i.name.includes(" › ")) return true;
     const m = /^[^:]+:\s+(\S+)$/.exec(i.name);
     const job = m ? jobs.get(`${i.client}|${m[1]}`) : undefined;
@@ -58,6 +57,22 @@ export function mergeVeeamDupes(list: ItemState[]): ItemState[] {
     if (SEVERITY[i.status] > SEVERITY[job.status]) job.status = i.status;
     return false;
   });
+  // Same machine, same cause on several jobs (Dentrix: weekday + Sunday job both fail the SQL
+  // log truncation) → one line listing the jobs.
+  const out: ItemState[] = [];
+  const byCause = new Map<string, ItemState>();
+  for (const i of merged) {
+    const parts = i.name.split(" › ");
+    if (!veeam(i) || parts.length !== 2) { out.push(i); continue; }
+    const k = `${i.client}|${parts[0]}|${display(i).summary}`;
+    const first = byCause.get(k);
+    if (!first) { byCause.set(k, i); out.push(i); continue; }
+    first.name = `${first.name}, ${parts[1]}`;
+    for (const t of i.tickets) if (!first.tickets.some((x) => x.asd_id === t.asd_id)) first.tickets.push(t);
+    if (SEVERITY[i.status] > SEVERITY[first.status]) first.status = i.status;
+    if (i.status_since < first.status_since) first.status_since = i.status_since;
+  }
+  return out;
 }
 
 // What a line shows: Veeam "HOST › JOB" → the host, with the job underneath, and only the
@@ -69,7 +84,7 @@ function display(i: ItemState): { title: string; sub: string; summary: string } 
       .replace(/^\w+, last ended [^·]+? ET · /, "")
       .replace(/^\w+ at [^:]+? ET: Job session for "[^"]*" finished with \w+\.\s*/, "")
       .trim() || i.summary;
-    if (parts.length === 2) return { title: parts[0], sub: `Backup job ${parts[1]}`, summary };
+    if (parts.length === 2) return { title: parts[0], sub: `${parts[1].includes(", ") ? "Backup jobs" : "Backup job"} ${parts[1]}`, summary };
     return { title: i.name, sub: "", summary };
   }
   return { title: i.name, sub: "", summary: i.summary };
@@ -95,22 +110,37 @@ export function digestGroups(list: ItemState[]): DigestGroup[] {
     .map((x) => x.g);
 }
 
+// Alerts of a group by the exact set of tickets they belong to, in first-seen order.
+export function ticketClusters(items: ItemState[]): Array<{ tickets: Ticket[]; items: ItemState[] }> {
+  const out: Array<{ tickets: Ticket[]; items: ItemState[] }> = [];
+  const byKey = new Map<string, { tickets: Ticket[]; items: ItemState[] }>();
+  for (const i of items) {
+    const k = i.tickets.map((t) => t.asd_id).sort((x, y) => x - y).join(",");
+    let c = k ? byKey.get(k) : undefined;
+    if (!c) { c = { tickets: i.tickets, items: [] }; out.push(c); if (k) byKey.set(k, c); }
+    c.items.push(i);
+  }
+  return out;
+}
+
 function groupHtml(g: DigestGroup): string {
-  // Whole group covered by the same ticket(s): show it once, under the severity.
-  const allSame = g.untracked === 0 && g.items.every((i) => i.tickets.length === g.tickets.length);
-  const side = allSame
-    ? g.tickets.map((t) => `<div style="margin-top:6px;">${tag(t)}<div style="color:#166534;font-size:11px;margin-top:2px;">${esc(tStatus(t.status))}<br>${t.assignee ? esc(t.assignee) : "Unassigned"}</div></div>`).join("")
-    : g.tickets.length
-      ? `<div style="margin-top:6px;color:#b45309;font-size:11px;font-weight:600;">${g.untracked} of ${g.items.length} without ticket</div>`
-      : "";
+  const side = g.tickets.length && g.untracked
+    ? `<div style="margin-top:6px;color:#b45309;font-size:11px;font-weight:600;">${g.untracked} of ${g.items.length} without ticket</div>`
+    : "";
   const systems = [...new Set(g.items.map((i) => i.system))].filter((x) => !g.label.includes(x)).join(", ");
-  const lines = g.items.map((i) => { const d = display(i); return (
-    `<div style="margin-top:6px;padding-left:10px;border-left:3px solid ${COLOR[i.status] ?? "#e5e7eb"};">` +
-    `<div style="font-size:13px;">${i.link ? `<a href="${esc(i.link)}" style="color:#111827;">${esc(d.title)}</a>` : esc(d.title)}</div>` +
+  const line = (i: ItemState, withTags: boolean, top: number) => { const d = display(i); return (
+    `<div style="margin-top:${top}px;padding-left:10px;border-left:3px solid ${COLOR[i.status] ?? "#e5e7eb"};">` +
+    `<div style="font-size:13px;">${withTags ? i.tickets.map(tag).join("") : ""}${i.link ? `<a href="${esc(i.link)}" style="color:#111827;">${esc(d.title)}</a>` : esc(d.title)}</div>` +
     `${d.sub ? `<div style="color:#9ca3af;font-size:11px;">${esc(d.sub)}</div>` : ""}` +
-    `${!allSame ? i.tickets.map(tagLine).join("") : ""}` +
     `<div style="color:#6b7280;font-size:12px;">${esc(clip(d.summary))} · since ${fmtEt(i.status_since)}` +
-    `${i.ack ? `<br>Acknowledged by ${esc(i.ack.by_name)}: ${esc(i.ack.note)}` : ""}</div></div>`); }).join("");
+    `${i.ack ? `<br>Acknowledged by ${esc(i.ack.by_name)}: ${esc(i.ack.note)}` : ""}</div></div>`); };
+  // Alerts under the same ticket(s) sit in one box with the number shown once on top.
+  const lines = ticketClusters(g.items).map((c) =>
+    c.tickets.length && c.items.length > 1
+      ? `<div style="margin-top:12px;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:8px;padding:8px 10px 10px;">` +
+        `<div style="font-size:12px;color:#166534;">${c.tickets.map(tag).join("")}${c.items.length} alerts under this ticket</div>` +
+        c.items.map((i, n) => line(i, false, n ? 10 : 8)).join("") + `</div>`
+      : c.items.map((i) => line(i, true, 12)).join("")).join("");
   return `<tr><td style="${TD}width:96px;"><span style="color:${COLOR[g.status]};font-weight:700;font-size:13px;">${LABEL[g.status]}</span>${side}</td>` +
     `<td style="${TD}"><div style="font-size:14px;font-weight:700;color:#111827;">${esc(g.label)}` +
     `<span style="font-weight:400;color:#6b7280;font-size:12px;"> · ${g.items.length} alert${g.items.length > 1 ? "s" : ""}${systems ? ` · ${esc(systems)}` : ""}</span></div>${lines}</td></tr>`;
@@ -143,7 +173,7 @@ export async function buildDigest() {
   if (groups.length) {
     body += `<h3 style="font-size:15px;margin:18px 0 2px;">Needs attention (${groups.length})</h3>` +
       `<p style="margin:0 0 8px;color:#6b7280;font-size:12px;">${shown} alert${shown > 1 ? "s" : ""} grouped by site/device. ` +
-      `${untracked ? `${untracked} without an open ticket; ticketed alerts carry a green tag.` : "Every alert has an open ticket."}</p>${table(groups)}`;
+      `${untracked ? `${untracked} without an open ticket; the ticket number is shown before each alert that has one.` : "Every alert has an open ticket."}</p>${table(groups)}`;
   } else body += `<p style="font-size:14px;color:#16a34a;font-weight:600;">Nothing needs attention.</p>`;
   if (badCollectors.length) {
     body += `<h3 style="font-size:15px;margin:18px 0 6px;">Sources not reporting</h3><ul style="font-size:13px;">` +
@@ -160,7 +190,12 @@ export async function buildDigest() {
 
   const text = [subject, "", ...groups.flatMap((g) => [
     `[${LABEL[g.status]}] ${g.label}`,
-    ...g.items.map((i) => `    ${i.system} | ${display(i).title}${display(i).sub ? ` (${display(i).sub})` : ""}${i.tickets.length ? ` [${i.tickets.map((t) => `${tRef(t)} ${tStatus(t.status)}`).join(", ")}]` : ""}: ${clip(display(i).summary)}`),
+    ...ticketClusters(g.items).flatMap((c) => {
+      const row = (i: ItemState, pad: string) => `${pad}${display(i).title}${display(i).sub ? ` (${display(i).sub})` : ""} | ${i.system}: ${clip(display(i).summary)}`;
+      if (!c.tickets.length) return c.items.map((i) => row(i, "    "));
+      const ref = c.tickets.map(tRef).join(", ");
+      return c.items.length > 1 ? [`    ${ref}:`, ...c.items.map((i) => row(i, "      "))] : [row(c.items[0], `    ${ref} `)];
+    }),
   ]), "", config.publicBaseUrl].join("\n");
   return { subject, html, text };
 }

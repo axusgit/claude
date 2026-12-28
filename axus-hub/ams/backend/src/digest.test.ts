@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { digestGroups } from "./digest.js";
+import { digestGroups, ticketClusters } from "./digest.js";
 import type { ItemState } from "./store.js";
 
 const it = (id: string, client: string, system: string, name: string, status: string, tickets: ItemState["tickets"] = []) =>
@@ -42,4 +42,28 @@ test("digest: a Veeam alarm for a job merges into the job line", () => {
   ]);
   assert.equal(g.items.length, 2);
   assert.deepEqual(g.items[0].tickets.map((x) => x.reference), ["T-9"]);
+});
+
+test("digest: same machine, same cause on two jobs is one line", () => {
+  const a = it("1", "ARMS", "Veeam VSPC", "VM-ARMS-DENTRIX › P-ARMS-8PM_VM-ARMS-DENTRIX", "warn");
+  const b = it("2", "ARMS", "Veeam VSPC", "VM-ARMS-DENTRIX › B-ARMS-SUN_VM-ARMS-DENTRIX", "warn");
+  a.summary = "Warning, last ended Dec 25, 11:16 PM ET · Unable to truncate SQL logs";
+  b.summary = "Warning, last ended Dec 20, 8:23 PM ET · Unable to truncate SQL logs";
+  const c = it("3", "ARMS", "Veeam VSPC", "HOST-ARMS-01 › P-ARMS-9PM_HOST-ARMS-01", "warn");
+  c.summary = "Warning, last ended Dec 25, 11:11 PM ET · Unable to truncate SQL logs";
+  const [g] = digestGroups([a, b, c]);
+  assert.equal(g.items.length, 2);   // other host stays separate
+  assert.equal(g.items[0].name, "VM-ARMS-DENTRIX › P-ARMS-8PM_VM-ARMS-DENTRIX, B-ARMS-SUN_VM-ARMS-DENTRIX");
+});
+
+test("digest: alerts under the same ticket cluster together, others stay single", () => {
+  const t2 = { ...tk, asd_id: 8, reference: "T-2" };
+  const c = ticketClusters([
+    it("1", "PCHG", "PRTG", "A", "crit", [tk]),
+    it("2", "PCHG", "Meraki", "B", "crit"),
+    it("3", "PCHG", "Meraki", "C", "crit", [tk]),
+    it("4", "PCHG", "Meraki", "D", "crit", [t2]),
+    it("5", "PCHG", "Meraki", "E", "crit"),
+  ]);
+  assert.deepEqual(c.map((x) => x.items.map((i) => i.name).join("")), ["AC", "B", "D", "E"]);
 });

@@ -1,6 +1,6 @@
 # Axus Monitoring System (AMS)
 
-One dashboard for the status of everything Axus manages, plus a 7:00 AM ET morning
+One dashboard for the status of everything Axus manages, plus a 6:00 AM ET morning
 digest email. `https://ams.axustechnologies.com`, Axus staff only (Authentik group
 `app-ams`, or `authentik Admins`). Plan and decisions: `PLAN.md`.
 

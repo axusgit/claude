@@ -25,10 +25,15 @@ function Log([string]$m) {
     $l = '{0} {1}{2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $(if ($DryRun) { '[DRYRUN] ' }), $m
     Add-Content -Path $log -Value $l -Encoding UTF8; $l
 }
-function Notify([string]$subject, [string]$body, [string]$severity) {
+function Get-NotifyConfig([string[]]$to) {
+    $cfg = Get-CRConfig
+    if ($to) { if ($cfg -is [System.Collections.IDictionary]) { $cfg = $cfg.Clone(); $cfg['NotifyTo'] = $to } else { $cfg = $cfg | Select-Object *; $cfg.NotifyTo = $to } }
+    $cfg
+}
+function Notify([string]$subject, [string]$body, [string]$severity, [string[]]$to) {
     if ($DryRun) { return }
     Import-Module 'C:\ProgramData\Axus\CertRenewal\bin\AxusCertRenewal.psm1'
-    $ok = Send-CRNotification -Subject $subject -Body $body -Severity $severity -Config (Get-CRConfig)
+    $ok = Send-CRNotification -Subject $subject -Body $body -Severity $severity -Config (Get-NotifyConfig $to)
     Log "notification sent=$ok : $subject"
     if (-not $ok) { throw "notification failed: $subject" }
 }
@@ -87,6 +92,19 @@ try {
         $reported += $unreported.Id
     }
     if ($events.Count) { Notify "Veeam inactive server cleanup$(if ($problem) { ': needs attention' })" ($events -join "`r`n") $(if ($problem) { 'Warning' } else { 'Information' }) }
+
+    # One final mail to Andy when every approved set of a server, and any other set of it, is gone (asked 2026-12-27)
+    if ($approved.Count) {
+        $current = @([Veeam.Backup.Core.CBackup]::GetAll())
+        if ($current.Count -lt 10) { throw 'Backup list came back too short; not confirming any removal.' }
+        foreach ($g in ($approved | Group-Object { ($_.Name -split '_')[-1].ToUpperInvariant() })) {
+            $left = @($current | Where-Object { $g.Group.Id -contains "$($_.Id)" -or ($_.Name -split '_')[-1] -eq $g.Name })
+            if ($left.Count -or $reported -contains "gone:$($g.Name)") { continue }
+            if ($DryRun) { Log "WOULD EMAIL $($g.Name) completely gone"; continue }
+            Notify "$($g.Name) backups are completely gone" ("All approved backup sets of $($g.Name) are deleted and no other set for it is left on Veeam Cloud Connect:`r`n`r`n" + ($g.Group.Name -join "`r`n")) 'Information' 'acarr@axustechnologies.com'
+            $reported += "gone:$($g.Name)"
+        }
+    }
     if (-not $DryRun) { ConvertTo-Json @($reported) | Set-Content $statePath -Encoding utf8 }
 } catch {
     Log "ERROR $($_.Exception.Message)"

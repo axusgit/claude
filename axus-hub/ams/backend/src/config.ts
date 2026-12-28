@@ -74,7 +74,7 @@ export const config = {
     sender: env.MAIL_SENDER ?? env.SMTP_USER ?? "support@axustechnologies.com",
     digestTo: list(env.AMS_DIGEST_TO ?? "acarr@axustechnologies.com"),
     // Local time (ET) the morning digest goes out, "HH:MM".
-    digestAt: env.AMS_DIGEST_AT ?? "07:00",
+    digestAt: env.AMS_DIGEST_AT ?? "06:00",
   },
 
   dev: {

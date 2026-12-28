@@ -59,7 +59,7 @@ export function licenseFromLog(p: PbxLog, now = Date.now()): ItemInput {
     const d = Math.floor((exp - now) / DAY);
     if (d < 0) { status = "crit"; parts.push(`License EXPIRED ${fmtDate(exp)}`); }
     else {
-      if (d <= 14) status = "crit"; else if (d <= 45) status = "warn";
+      if (d <= 14) status = "crit"; else if (d <= 30) status = "warn";   // 3CX itself warns at 30 days
       parts.push(`License expires ${fmtDate(exp)} (${d} days)`);
     }
   } else parts.push("Expiry not in the last 4 days of logs");

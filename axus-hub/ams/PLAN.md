@@ -26,7 +26,7 @@ what is wrong, for which client, since when, and links straight to the source sy
 
 ```
  sources ─► collectors ─► ingest API ─► Postgres (status + history) ─► dashboard SPA
-                                                          └─► morning digest email (7:00 ET)
+                                                          └─► morning digest email (6:00 ET)
 ```
 
 - **Hub product** at `ams.axustechnologies.com`, same shape as ATRS/eSign:
@@ -78,14 +78,14 @@ resize the box or give AMS its own small VM like ACAS.
 
 ## Morning digest
 
-7:00 AM ET email (and optional ntfy push) with the same issue list: "All clear" or the
+6:00 AM ET email (and optional ntfy push) with the same issue list: "All clear" or the
 list of problems. Only one message per morning.
 
 ## Status
 
 - 2026-12-23: **Phase 1 LIVE** at https://ams.axustechnologies.com (hub box, compose `ams`).
   Working: PRTG, Web & certificates, AWS Lightsail, Azure (SP `axus-ams-reader`),
-  Meraki (relay on mgmt01, cron */5), morning digest 07:00 ET to acarr@, acknowledgements,
+  Meraki (relay on mgmt01, cron */5), morning digest 06:00 ET to acarr@, acknowledgements,
   30-day history, Hub tile.
 - 2026-12-23: Veeam VSPC (srv1) and VCC (srv2) relays installed with Andy's go-ahead
   (SYSTEM tasks, 15 min). Added per Andy: Service Desk "Open ticket" link, "Do not
