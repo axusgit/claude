@@ -29,3 +29,19 @@ http:
         sourceRange:
           - "47.0.0.0/8"
           - "172.191.189.223/32"
+    # Compress ASD JSON (ticket list is ~2.4 MB raw, ~0.2 MB gzipped). 2026-12-29
+    asd-compress:
+      compress:
+        includedContentTypes:
+          - application/json
+  routers:
+    # Same as the docker "support" router plus compression. MUST keep geogate +
+    # authentik. Priority 90 stays below the public portal routers (100).
+    support-api-compressed:
+      rule: "Host(`service.axustechnologies.com`) && PathPrefix(`/api/`)"
+      entryPoints: [websecure]
+      priority: 90
+      middlewares: [geogate, authentik, asd-compress]
+      service: support@docker
+      tls:
+        certResolver: letsencrypt
