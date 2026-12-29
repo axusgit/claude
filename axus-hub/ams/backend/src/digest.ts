@@ -146,6 +146,19 @@ function groupHtml(g: DigestGroup): string {
     `<span style="font-weight:400;color:#6b7280;font-size:12px;"> · ${g.items.length} alert${g.items.length > 1 ? "s" : ""}${systems ? ` · ${esc(systems)}` : ""}</span></div>${lines}</td></tr>`;
 }
 
+// Alerts that went back to OK while their ticket is still open: one box per ticket, so the
+// reader can update or close it.
+export function recoveredHtml(items: ItemState[]): string {
+  return ticketClusters(items).map((c) =>
+    `<div style="margin-top:12px;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:8px;padding:8px 10px 10px;">` +
+    `<div style="font-size:12px;color:#166534;">${c.tickets.map(tag).join("")}${esc(c.tickets[0]?.title ?? "")}` +
+    ` · ${esc(tStatus(c.tickets[0]?.status ?? ""))} · ${esc(c.tickets[0]?.assignee ?? "Unassigned")}</div>` +
+    c.items.map((i, n) => `<div style="margin-top:${n ? 10 : 8}px;padding-left:10px;border-left:3px solid #16a34a;">` +
+      `<div style="font-size:13px;">${i.link ? `<a href="${esc(i.link)}" style="color:#111827;">${esc(display(i).title)}</a>` : esc(display(i).title)}</div>` +
+      `<div style="color:#6b7280;font-size:12px;">Back to normal since ${fmtEt(i.recovered!.at)} (was ${LABEL[i.recovered!.from] ?? i.recovered!.from})</div></div>`).join("") +
+    `</div>`).join("");
+}
+
 export async function buildDigest() {
   const s = await getState();
   const watched = s.items.filter((i) => !i.mute?.active);   // "do not monitor" rules in effect
@@ -156,13 +169,17 @@ export async function buildDigest() {
   const acked = open.filter((i) => i.ack);
   const groups = digestGroups(active);
   const ackedGroups = digestGroups(acked);
+  const recovered = watched.filter((i) => i.status === "ok" && i.recovered && i.tickets.length);
+  const ipChanges = (await pool.query<{ at: Date; client: string; device: string; old_ip: string; new_ip: string; ok: boolean; error: string | null }>(
+    "select at, client, device, old_ip, new_ip, ok, error from wan_ip_change where at > now() - interval '24 hours' order by at",
+  ).catch(() => ({ rows: [] }))).rows;
   const badCollectors = s.collectors.filter((c) => c.health !== "ok" && c.health !== "off");
   const count = (st: string) => groups.filter((g) => g.status === st).length;
   const okCount = watched.length - open.length;
   const untracked = groups.reduce((n, g) => n + g.untracked, 0);
   const shown = groups.reduce((n, g) => n + g.items.length, 0);
 
-  const subject = active.length === 0 && badCollectors.length === 0
+  const subject = active.length === 0 && badCollectors.length === 0 && recovered.length === 0
     ? `AMS morning check: all clear (${s.items.length} checks)`
     : `AMS morning check: ${count("crit")} critical, ${count("warn")} warning, ${count("unknown")} no data`;
 
@@ -175,6 +192,17 @@ export async function buildDigest() {
       `<p style="margin:0 0 8px;color:#6b7280;font-size:12px;">${shown} alert${shown > 1 ? "s" : ""} grouped by site/device. ` +
       `${untracked ? `${untracked} without an open ticket; the ticket number is shown before each alert that has one.` : "Every alert has an open ticket."}</p>${table(groups)}`;
   } else body += `<p style="font-size:14px;color:#16a34a;font-weight:600;">Nothing needs attention.</p>`;
+  if (recovered.length) {
+    const n = ticketClusters(recovered).length;
+    body += `<h3 style="font-size:15px;margin:18px 0 2px;">Back to normal, ticket still open (${n})</h3>` +
+      `<p style="margin:0 0 4px;color:#6b7280;font-size:12px;">These alerts recovered; update or close the ticket.</p>${recoveredHtml(recovered)}`;
+  }
+  if (ipChanges.length) {
+    body += `<h3 style="font-size:15px;margin:18px 0 2px;">Public IP changes, last 24 hours (${ipChanges.length})</h3>` +
+      `<p style="margin:0 0 6px;color:#6b7280;font-size:12px;">DHCP WANs that came back on a new address (from Meraki). Update anything else that uses the old IP (VPN peers, allow lists, DNS).</p><ul style="font-size:13px;margin:0;">` +
+      ipChanges.map((c) => `<li>${esc(c.device)}: ${esc(c.old_ip)} &rarr; <b>${esc(c.new_ip)}</b> · ${fmtEt(c.at.toISOString())} · ` +
+        `${c.ok ? "PRTG updated" : `<span style="color:#b45309;">PRTG NOT updated: ${esc(c.error ?? "")}</span>`}</li>`).join("") + "</ul>";
+  }
   if (badCollectors.length) {
     body += `<h3 style="font-size:15px;margin:18px 0 6px;">Sources not reporting</h3><ul style="font-size:13px;">` +
       badCollectors.map((c) => `<li>${esc(c.label)}: ${c.health}${c.last_error ? `, ${esc(c.last_error)}` : ""}</li>`).join("") + "</ul>";
@@ -196,7 +224,11 @@ export async function buildDigest() {
       const ref = c.tickets.map(tRef).join(", ");
       return c.items.length > 1 ? [`    ${ref}:`, ...c.items.map((i) => row(i, "      "))] : [row(c.items[0], `    ${ref} `)];
     }),
-  ]), "", config.publicBaseUrl].join("\n");
+  ]), ...(recovered.length ? ["", "Back to normal, ticket still open:", ...ticketClusters(recovered).flatMap((c) => [
+    `    ${c.tickets.map(tRef).join(", ")} ${c.tickets[0]?.title ?? ""}`,
+    ...c.items.map((i) => `      ${display(i).title}: back to normal since ${fmtEt(i.recovered!.at)}`),
+  ])] : []), ...(ipChanges.length ? ["", "Public IP changes, last 24 hours:", ...ipChanges.map((c) =>
+    `    ${c.device}: ${c.old_ip} -> ${c.new_ip} (${c.ok ? "PRTG updated" : `PRTG NOT updated: ${c.error}`})`)] : []), "", config.publicBaseUrl].join("\n");
   return { subject, html, text };
 }
 

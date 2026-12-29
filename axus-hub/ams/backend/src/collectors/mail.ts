@@ -147,13 +147,13 @@ export function buildItems(events: MailEvent[], now = Date.now()): ItemInput[] {
       const pbx = key;
       const link = PBX_LINK(pbx);
       const sys = "3CX";
-      // Backup: daily schedule; stale after 26 h (or 1.5x the PBX's usual gap).
+      // Backup: warn after 7 days without one (Andy 12/28; was 26 h), or 1.5x the PBX's usual gap if longer.
       const ok = latest("backup-ok");
       const failed = latest("backup-failed");
       if (ok || failed) {
         const gaps = list.filter((e) => e.kind === "backup-ok").map((e) => Date.parse(e.at)).slice(0, 8);
         const med = gaps.length >= 2 ? median(gaps.slice(1).map((t, i) => (gaps[i] - t) / H)) : 24;
-        const limit = Math.max(26, med * 1.5);
+        const limit = Math.max(7 * 24, med * 1.5);
         let status: Status = "ok";
         let summary = ok ? `Last backup ${fmtEt(ok.at)}` : "No successful backup on record";
         if (failed && (!ok || failed.at > ok.at)) { status = "crit"; summary = `Backup failed ${fmtEt(failed.at)}: ${failed.data.text}`; }

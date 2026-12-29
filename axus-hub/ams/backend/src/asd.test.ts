@@ -32,3 +32,18 @@ test("related open tickets: same business + mentions site/device", () => {
   assert.deepEqual(ids("PCHG-HERBUS-NET01 › PCHG-HERBUS-FW01", "PCHG"), []);
   assert.deepEqual(ids("VM-ARMS-DENTRIX › P-ARMS-WIN-SRV_VM-ARMS-DENTRIX", "ARMS", "Veeam VSPC"), [6]);
 });
+
+test("two-letter site codes (PCHG-CC) match only in capitals", () => {
+  assert.deepEqual(itemKeywords("PCHG-CC-NET01 › PCHG-CC-FW01 WAN", "Meraki"),
+    { device: ["PCHG-CC-NET01", "PCHG-CC-FW01"], site: ["CC"] });
+  const tickets = [
+    t(1, "Premier HealthCare Group (PCHG)", "CC site offline", "The CC site has been offline"),
+    t(2, "Premier HealthCare Group (PCHG)", "Fax issue", "cc: Travis, Cc the front desk"),   // not the site
+    t(3, "Orange Blossom Family Health", "CC site offline"),                                  // other business
+  ];
+  const ids = (name: string, system = "Meraki") =>
+    relatedTickets({ name, client: "PCHG", system }, tickets).map((x) => x.id);
+  assert.deepEqual(ids("PCHG-CC-NET01 › PCHG-CC-FW01"), [1]);
+  assert.deepEqual(ids("PCHG-CC-NET01 › PCHG-CC-FW01 WAN"), [1]);
+  assert.deepEqual(ids("PCHG-CC-FW01-WAN2 › Ping", "PRTG"), [1]);
+});

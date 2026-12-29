@@ -80,6 +80,8 @@ test("vcc: stale tenant warn, repo space thresholds, capacity-less repos skipped
     tenants: [
       { name: "pchcadmin", enabled: true, lastActive: "2026-12-23T11:00:00Z", lastResult: "Success" },
       { name: "axusadmin", enabled: true, lastActive: "2025-09-17T15:24:00Z", lastResult: "Success" },
+      { name: "hscmdadmin", enabled: true, lastActive: "2026-12-17T12:00:00Z", lastResult: "Success" },   // 6 days
+      { name: "gtvddsadmin", enabled: true, lastActive: "2026-12-15T12:00:00Z", lastResult: "Success" },  // 8 days
       { name: "old", enabled: false },
     ],
     repos: [
@@ -93,6 +95,9 @@ test("vcc: stale tenant warn, repo space thresholds, capacity-less repos skipped
   assert.equal(by["tenant:pchcadmin"].status, "ok");
   assert.equal(by["tenant:pchcadmin"].client, "PCHC");
   assert.equal(by["tenant:axusadmin"].status, "warn");
+  assert.equal(by["tenant:hscmdadmin"].status, "ok");      // quiet < 7 days is fine
+  assert.equal(by["tenant:gtvddsadmin"].status, "warn");
+  assert.match(by["tenant:gtvddsadmin"].summary, /no activity in 8 days/);
   assert.equal(by["tenant:old"], undefined);
   assert.equal(by["repo:p-fchc-wasabi-us-east-1"].status, "crit");
   assert.equal(by["repo:p-fchc-wasabi-us-east-1"].client, "FCHC");

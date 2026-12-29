@@ -102,7 +102,7 @@ export async function collectPrtg(): Promise<{ items: ItemInput[]; note: string 
         ? (sn.status_raw === 10 ? `Unusual: ${msg}` : (sn.lastvalue ? `Up, ${sn.lastvalue}` : "Up"))
         : `${sn.status}: ${msg}${down}`,
       link: `${config.prtg.url}/sensor.htm?id=${sn.objid}`,
-      detail: { site, host: dev?.host, type: sn.type, path: p.join(" / ") },
+      detail: { site, host: dev?.host, type: sn.type, path: p.join(" / "), device_id: sn.parentid },
       since: downSince(sn),
     });
   }

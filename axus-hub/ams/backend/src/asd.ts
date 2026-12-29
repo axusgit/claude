@@ -43,6 +43,7 @@ export interface AsdTicket {
 export interface Keywords { device: string[]; site: string[] }
 
 const MIN = 3;
+const SITE_MIN = 2;   // short site codes exist ("PCHG-CC-…"); they must match in UPPERCASE, see mentions()
 
 // Words in an item's name that a ticket about it would mention.
 export function itemKeywords(name: string, system: string): Keywords {
@@ -66,7 +67,7 @@ export function itemKeywords(name: string, system: string): Keywords {
       // "PCHG-CHA-FW01-WAN2" → also "PCHG-CHA-FW01"
       const wan = seg.findIndex((x) => /^WAN\d*$/i.test(x));
       if (wan >= 3) device.add(seg.slice(0, wan).join("-"));
-      if (seg[1].length >= MIN && !/^NET\d*$/i.test(seg[1])) site.add(seg[1]);
+      if (seg[1].length >= SITE_MIN && !/^NET\d*$/i.test(seg[1])) site.add(seg[1]);
     } else if (word.length >= 4 && seg.length === 1 && /\d/.test(word)) {
       device.add(word);   // run-together names like "pchgdns1"
     }
@@ -77,9 +78,11 @@ export function itemKeywords(name: string, system: string): Keywords {
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // Whole-word match; a site code also matches inside a device name ("CHA" in "PCHG-CHA-AP02").
+// Two-letter codes ("CC") must be written in capitals, so "cc:" or "Cc" in a mail text doesn't count.
 function mentions(text: string, word: string, allowDash: boolean): boolean {
   const b = allowDash ? "[^A-Za-z0-9]" : "[^A-Za-z0-9_-]";
-  return new RegExp(`(^|${b})${esc(word)}($|${b})`, "i").test(text);
+  const flags = word.length < MIN ? "" : "i";
+  return new RegExp(`(^|${b})${esc(word.length < MIN ? word.toUpperCase() : word)}($|${b})`, flags).test(text);
 }
 
 export function relatedTickets(

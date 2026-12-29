@@ -164,7 +164,10 @@ export interface ItemState {
   ack: { note: string; by_name: string; by_email: string; at: string } | null;
   // Matching "do not monitor" rule; active = it is ignoring this item right now.
   mute: { id: number; pattern: string; note: string; rule: string; active: boolean } | null;
-  // Open Service Desk tickets related to this issue (asd.ts), newest first.
+  // Back to OK after a problem, while a related ticket is still open (so someone updates/closes it).
+  recovered: { at: string; from: string } | null;
+  // Open Service Desk tickets related to this issue (asd.ts), newest first. For an OK item: only
+  // tickets about the problem it just recovered from (see recovered).
   tickets: Array<{ asd_id: number; reference: string; title: string; status: string; assignee: string | null; created_at: string }>;
 }
 
@@ -181,14 +184,32 @@ export async function getState() {
   );
   const mr = await pool.query<MuteRule>("select * from mute order by at");
   const asd = await openTickets();
-  const ticketsFor = (r: { status: string; client: string; name: string; system: string }): ItemState["tickets"] =>
-    r.status === "ok" ? [] : relatedTickets(r, asd.tickets)
+  // Latest recovery (warn/crit -> ok) per item, last 30 days.
+  const rec = await pool.query<{ item_id: string; at: Date; old_status: string }>(
+    `select distinct on (item_id) item_id, at, old_status from item_event
+     where new_status = 'ok' and at > now() - interval '30 days' order by item_id, at desc`,
+  );
+  const recovery = new Map(rec.rows.map((x) => [x.item_id, x]));
+  const ticketsFor = (r: { id: string; status: string; client: string; name: string; system: string }, live: boolean) => {
+    let list = relatedTickets(r, asd.tickets);
+    let recovered: ItemState["recovered"] = null;
+    if (r.status === "ok") {
+      const x = recovery.get(r.id);
+      // Only a ticket opened for this problem: created before it recovered (or within a day before it went bad).
+      list = x && live && (x.old_status === "warn" || x.old_status === "crit")
+        ? list.filter((t) => new Date(t.created_at) <= x.at) : [];
+      if (list.length && x) recovered = { at: x.at.toISOString(), from: x.old_status };
+    }
+    const tickets = list
       .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
       .map((t) => ({ asd_id: t.id, reference: t.reference, title: t.title, status: t.status, assignee: t.assignee, created_at: t.created_at }));
+    return { tickets, recovered };
+  };
   const now = new Date();
   const mutes = mr.rows.map((m) => ({ ...m, rule: describeMute(m), active: muteInEffect(m, now), matches: 0 }));
   const items: ItemState[] = rows.rows.map((r) => {
     const st = stale.get(r.collector);
+    const tk = ticketsFor(r, !st);
     const m = matchMute(r.name, mutes);
     if (m) m.matches++;
     return {
@@ -208,7 +229,8 @@ export async function getState() {
       last_seen: r.last_seen,
       ack: r.ack_at ? { note: r.ack_note, by_name: r.ack_by_name, by_email: r.ack_by_email, at: r.ack_at } : null,
       mute: m ? { id: m.id, pattern: m.pattern, note: m.note, rule: m.rule, active: m.active } : null,
-      tickets: ticketsFor(r),
+      tickets: tk.tickets,
+      recovered: tk.recovered,
     };
   });
   return { generated_at: now.toISOString(), collectors, items, mutes, asd_error: asd.error };

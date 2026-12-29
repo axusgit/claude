@@ -20,6 +20,8 @@ export interface Item {
   ack: Ack | null;
   mute: { id: number; pattern: string; note: string; rule: string; active: boolean } | null;
   tickets: TicketRef[];
+  // Back to OK after a problem while its ticket is still open (tickets = that ticket).
+  recovered: { at: string; from: Status } | null;
 }
 
 export interface TicketRef { asd_id: number; reference: string; title: string; status: string; assignee: string | null; created_at: string }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { digestGroups, ticketClusters } from "./digest.js";
+import { digestGroups, recoveredHtml, ticketClusters } from "./digest.js";
 import type { ItemState } from "./store.js";
 
 const it = (id: string, client: string, system: string, name: string, status: string, tickets: ItemState["tickets"] = []) =>
@@ -66,4 +66,13 @@ test("digest: alerts under the same ticket cluster together, others stay single"
     it("5", "PCHG", "Meraki", "E", "crit"),
   ]);
   assert.deepEqual(c.map((x) => x.items.map((i) => i.name).join("")), ["AC", "B", "D", "E"]);
+});
+
+test("back to normal: one box per open ticket, recovery time shown", () => {
+  const rec = (id: string, name: string) =>
+    ({ ...it(id, "PCHG", "Meraki", name, "ok", [tk]), recovered: { at: "2026-12-28T18:30:00Z", from: "crit" } }) as ItemState;
+  const h = recoveredHtml([rec("a", "PCHG-CHA-NET01 › PCHG-CHA-FW01"), rec("b", "PCHG-CHA-NET01 › PCHG-CHA-FW01 WAN")]);
+  assert.equal((h.match(/>T-1</g) ?? []).length, 1);          // ticket shown once
+  assert.match(h, /PCHG-CHA-FW01 WAN/);
+  assert.match(h, /Back to normal since Dec 28, 1:30 PM \(was Critical\)/);
 });

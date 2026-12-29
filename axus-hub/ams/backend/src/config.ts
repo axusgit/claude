@@ -32,6 +32,8 @@ export const config = {
   prtg: {
     url: env.PRTG_URL ?? "https://20.115.69.159",
     token: env.PRTG_API_TOKEN ?? "",
+    // Only for wanip.ts (change a device's host). Read-only keys get HTTP 400 there.
+    writeToken: env.PRTG_WRITE_TOKEN ?? "",
   },
   aws: {
     region: env.AWS_REGION ?? "us-east-1",

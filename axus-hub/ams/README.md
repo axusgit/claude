@@ -113,3 +113,28 @@ Every 3CX edition logs its license check in the management-console log
 with `/root/ams/3cx_ed25519`, a key each PBX's `authorized_keys` pins to that one
 read-only grep (forced command, `restrict`: no shell/PTY/forwarding). No 3CX DB or
 config. It pushes to `/api/ingest/3cx`; `collectors/threecx.ts` interprets the lines.
+
+## WAN public IP check (DHCP WANs)
+
+Many client WANs get their public IP by DHCP, so the address can change, usually after an
+outage. PRTG pings each WAN by IP; Meraki always knows the current one. Source `wanip`
+(`backend/src/wanip.ts`, every 5 min) compares every PRTG device named `<FIREWALL>-WAN<n>`
+(Ping sensor) with Meraki's `wan<n>` public IP for that firewall, **for DHCP WANs only**
+(Meraki uplink `ipAssignedBy = dhcp`, which includes an MX behind a modem). Static WANs, and so
+MX HA pairs on virtual IPs, are skipped: their PRTG host is set on purpose.
+
+| Case | What AMS does |
+|---|---|
+| Same IP | OK item "Matches Meraki" |
+| Different IP, PRTG ping **down 10+ min**, Meraki uplink active/ready on a public IPv4 | **Changes the PRTG device host** to the Meraki IP, reads it back, starts a scan, emails the change (old -> new), lists it in the morning check for 24 h (table `wan_ip_change`) |
+| Different IP, ping down < 10 min | waits for the next pass |
+| Different IP while the PRTG ping **answers** (static IP block, or the old IP now belongs to someone else), or the new IP is already pinged by another PRTG device | **Warning** item "PRTG pings X but Meraki shows Y"; nothing is changed automatically. Fix PRTG by hand, or mark it Do not monitor if it is intentional |
+| Meraki shows the uplink failed / no public IP | OK item, the PRTG ping alert covers it |
+
+Also not checked (no Meraki uplink data): FortiGate sites (ESO) and firewalls Meraki reports no uplinks for (PCHG-DCFHC-FW02);
+the source note on the Systems page lists them. PRTG `BCOM-*` devices match Meraki `BCFHC-*`.
+
+When adding a WAN to PRTG, name the device `<CLIENT>-<SITE>-FW01-WAN<n>` exactly like the Meraki
+firewall plus `-WAN<n>`, or this check cannot pair it.
+
+PRTG writes use the full-access key (box `.env` `AMS_PRTG_WRITE_TOKEN`, vault `prtg-api-full`).

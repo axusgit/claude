@@ -27,7 +27,7 @@ test("3cx: subjects map to PBX + client, routine notices ignored", () => {
   assert.equal(ev(msg("3CX Alert: Trunk Failover or max amount of calls available for the trunk has been reached - System wide", "x", { fromName: "3CX Communications System - GCHI" })).kind, "trunk");
 });
 
-test("3cx: backup ok, stale backup warns, license limit warns for 26 h", () => {
+test("3cx: backup ok, no backup for 7 days warns, license limit warns for 26 h", () => {
   const evs = [
     ev(msg("3CX Notification: Backup Complete - pchg.3cx.us", "2026-12-23T05:02:22Z")),
     ev(msg("3CX Notification: Backup Complete - pchg.3cx.us", "2026-12-22T05:02:22Z")),
@@ -37,8 +37,11 @@ test("3cx: backup ok, stale backup warns, license limit warns for 26 h", () => {
   const items = buildItems(evs, NOW);
   const get = (name: string) => items.find((i) => i.name === name)!;
   assert.equal(get("pchg.3cx.us backup").status, "ok");
-  assert.equal(get("empoweru.fl.3cx.us backup").status, "warn");
+  assert.equal(get("empoweru.fl.3cx.us backup").status, "ok");          // 2 days without: fine
   assert.equal(get("empoweru.fl.3cx.us backup").client, "Empower U");
+  const later = (days: number) => buildItems(evs, NOW + days * 24 * 3600_000).find((i) => i.name === "empoweru.fl.3cx.us backup")!.status;
+  assert.equal(later(4), "ok");      // 6 days without a backup
+  assert.equal(later(6), "warn");    // 8 days
   assert.equal(get("gchi.my3cx.us license").status, "warn");
   // Weekly PBX: two backups 7 days apart → not stale 3 days after the last one.
   const wk = buildItems([

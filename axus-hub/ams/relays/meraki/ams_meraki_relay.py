@@ -2,7 +2,7 @@
 """AMS Meraki relay (runs on axus-mgmt01, the only IP on the Meraki API allowlist).
 
 READ-ONLY: only GET calls to the Meraki Dashboard API. Reads every org the key
-can see (networks, device statuses, appliance uplink statuses) and pushes the
+can see (networks, device statuses, appliance uplink statuses, license overview) and pushes the
 raw data to AMS, which does all the interpretation.
 
 Files (root-only):
@@ -60,6 +60,23 @@ def get(path):
     return out
 
 
+LIC_CACHE = "/root/ams/license-cache.json"
+
+
+def license_overview(org_id):
+    try:
+        cache = json.load(open(LIC_CACHE))
+    except Exception:
+        cache = {}
+    hit = cache.get(org_id)
+    if hit and time.time() - hit["at"] < 3600:
+        return hit["data"]
+    data = get("/organizations/%s/licenses/overview" % org_id)
+    cache[org_id] = {"at": time.time(), "data": data}
+    json.dump(cache, open(LIC_CACHE, "w"))
+    return data
+
+
 def main():
     payload = {"orgs": []}
     try:
@@ -80,6 +97,11 @@ def main():
                     raise
         except Exception as e:
             entry["error"] = str(e)[:300]
+        # Co-term license overview, refreshed hourly (it changes rarely).
+        try:
+            entry["license"] = license_overview(o["id"])
+        except Exception as e:
+            entry["licenseError"] = str(e)[:200]
         payload["orgs"].append(entry)
     r = push(payload)
     print(time.strftime("%Y-%m-%d %H:%M:%S"), "pushed", len(payload["orgs"]), "orgs:", r)

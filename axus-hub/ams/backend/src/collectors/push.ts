@@ -15,7 +15,7 @@ interface MerakiOrg {
   }>;
   uplinks: Array<{
     serial: string; model?: string; networkId?: string;
-    uplinks: Array<{ interface: string; status: string; publicIp?: string }>;
+    uplinks: Array<{ interface: string; status: string; publicIp?: string; ipAssignedBy?: string }>;
   }>;
   // GET /organizations/{id}/licenses/overview (co-term orgs)
   license?: { status?: string; expirationDate?: string; licensedDeviceCounts?: Record<string, number> } | null;
@@ -130,7 +130,11 @@ export function normalizeMeraki(p: { orgs: MerakiOrg[] }): { items: ItemInput[];
         status,
         summary: used.map((u) => `${u.interface} ${u.status}${u.publicIp ? ` (${u.publicIp})` : ""}`).join(", "),
         link: net?.url ?? "https://dashboard.meraki.com/",
-        detail: { serial: a.serial },
+        detail: {
+          serial: a.serial,
+          // ipAssignedBy: "dhcp" | "static" (wanip.ts only checks DHCP WANs)
+          uplinks: used.map((u) => ({ interface: u.interface, status: u.status, publicIp: u.publicIp ?? null, ipAssignedBy: u.ipAssignedBy ?? null })),
+        },
       });
     }
   }
@@ -250,7 +254,8 @@ interface VccPayload {
   now?: string;
 }
 
-const STALE_TENANT_HOURS = 48;
+// Cloud Connect tenant with no activity: warn after 7 days (Andy 12/28; was 2 days, too noisy).
+const STALE_TENANT_HOURS = 7 * 24;
 
 export function normalizeVcc(p: VccPayload): { items: ItemInput[]; note: string } {
   const now = p.now ? new Date(p.now).getTime() : Date.now();

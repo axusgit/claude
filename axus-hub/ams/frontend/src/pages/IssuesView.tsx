@@ -34,17 +34,23 @@ export function IssuesView({
   const act: RowActions = { ...rest, expanded, toggle };
   const open = items.filter((i) => i.status !== "ok" && !i.ack);
   const acked = items.filter((i) => i.status !== "ok" && i.ack);
-  const ok = showOk ? items.filter((i) => i.status === "ok") : [];
+  const recovered = items.filter((i) => i.status === "ok" && i.recovered && i.tickets.length > 0);
+  const ok = showOk ? items.filter((i) => i.status === "ok" && !recovered.includes(i)) : [];
 
   return (
     <div className="space-y-5">
-      {!open.length && !acked.length && !ok.length && (
+      {!open.length && !acked.length && !ok.length && !recovered.length && (
         <Card className="px-6 py-14 text-center">
           <div className="text-lg font-semibold text-green-700">Nothing needs attention</div>
           <div className="mt-1 text-sm text-muted">All monitored items matching the filters are OK.</div>
         </Card>
       )}
       {open.length > 0 && <Section title={`Needs attention (${open.length})`} items={open} {...act} />}
+      {recovered.length > 0 && (
+        <Section title={`Back to normal, ticket still open (${uniqueTickets(recovered).length})`}
+          note="These alerts recovered while their Service Desk ticket is open: update or close the ticket."
+          items={recovered} {...act} />
+      )}
       {acked.length > 0 && <Section id="sec-acked" title={`Acknowledged (${acked.length})`} items={acked} {...act} muted />}
       {ok.length > 0 && <Section title={`OK (${ok.length})`} items={ok} {...act} muted />}
       <NotMonitored mutes={mutes} items={muted} {...act} />
@@ -92,16 +98,18 @@ function NotMonitored({ mutes, items, ...act }: RowActions & { mutes: Mute[]; it
 }
 
 function Section({
-  id, title, items, muted, ...act
+  id, title, note, items, muted, ...act
 }: RowActions & {
   id?: string;
   title: string;
+  note?: string;
   items: Item[];
   muted?: boolean;
 }) {
   return (
     <section id={id} className="scroll-mt-4">
-      <h2 className={cn("mb-2 text-sm font-semibold", muted ? "text-muted" : "text-ink")}>{title}</h2>
+      <h2 className={cn("text-sm font-semibold", note ? "mb-0.5" : "mb-2", muted ? "text-muted" : "text-ink")}>{title}</h2>
+      {note && <p className="mb-2 text-xs text-muted">{note}</p>}
       <Card className="divide-y divide-line overflow-hidden">
         <Blocks items={items} {...act} />
       </Card>
@@ -211,6 +219,11 @@ function Row({
       <div className="min-w-0">
         <div className="truncate text-sm font-medium" title={i.name}>{i.name}</div>
         <div className="text-[13px] text-muted">{i.summary}</div>
+        {i.status === "ok" && i.recovered && i.tickets.length > 0 && (
+          <div className="mt-1 text-xs text-green-700" title={`Back to OK at ${fmtEt(i.recovered.at)} ET`}>
+            Back to normal {ago(i.recovered.at)} (was {i.recovered.from === "crit" ? "critical" : i.recovered.from === "warn" ? "warning" : i.recovered.from}). Update or close the ticket.
+          </div>
+        )}
         {i.mute && (
           <div className="mt-1 text-xs text-violet-700">
             {i.mute.active ? "Not monitored right now" : "Monitored now"}: {i.mute.rule} ("{i.mute.pattern}", {i.mute.note})

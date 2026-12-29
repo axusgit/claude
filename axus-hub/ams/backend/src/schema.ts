@@ -97,6 +97,21 @@ create table if not exists notify_open (
   clear_since  timestamptz
 );
 
+-- WAN public IP changes pushed to PRTG (wanip.ts)
+create table if not exists wan_ip_change (
+  id         bigserial primary key,
+  at         timestamptz not null default now(),
+  client     text not null,
+  device     text not null,
+  iface      text not null,
+  sensor_id  integer not null,
+  device_id  integer not null,
+  old_ip     text not null,
+  new_ip     text not null,
+  ok         boolean not null,
+  error      text
+);
+
 create table if not exists kv (
   k text primary key,
   v text not null

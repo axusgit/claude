@@ -9,6 +9,7 @@ import { collectWeb } from "./web.js";
 import { collectMail } from "./mail.js";
 import { normalize3cx } from "./threecx.js";
 import { normalizeMeraki, normalizeVcc, normalizeVspc } from "./push.js";
+import { collectWanIp } from "../wanip.js";
 
 type Result = { items: ItemInput[]; note: string };
 
@@ -20,6 +21,8 @@ export const PULL: Pull[] = [
   { name: "web", label: "Web & certificates", kind: "pull", expectedSec: 180, run: collectWeb, enabled: () => true },
   { name: "aws", label: "AWS Lightsail", kind: "pull", expectedSec: 300, run: collectAws, enabled: () => !!config.aws.accessKeyId },
   { name: "azure", label: "Azure", kind: "pull", expectedSec: 300, run: collectAzure, enabled: () => !!config.azure.clientId },
+  // Compares PRTG WAN ping hosts with Meraki public IPs; fixes DHCP changes (wanip.ts).
+  { name: "wanip", label: "WAN IP check (PRTG vs Meraki)", kind: "pull", expectedSec: 300, run: collectWanIp, enabled: () => !!config.prtg.token },
   { name: "mail", label: "Alert emails (noc@)", kind: "pull", expectedSec: 120, run: collectMail, enabled: () => !!config.mailIngest.clientId },
 ];
 
