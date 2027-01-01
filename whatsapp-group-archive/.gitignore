@@ -1,0 +1,5 @@
+node_modules/
+# WhatsApp login. NEVER commit.
+auth/
+data/
+qr.png
